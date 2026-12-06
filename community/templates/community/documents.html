@@ -1,0 +1,20 @@
+{% extends "community/resident_base.html" %}
+{% block title %}HOA documents | Lake Colony HOA{% endblock %}
+{% block resident_content %}
+<h1>HOA documents</h1>
+<ul class="stack">
+  {% for document in page_obj %}
+    <li class="panel document">
+      <div>
+        <h2>{{ document.title }}</h2>
+        {{ document.description|linebreaks }}
+        <p class="metadata">Updated {{ document.updated_at|date:"F j, Y" }}</p>
+      </div>
+      <a class="button button-small" href="{% url 'download_document' document.pk %}" aria-label="Download {{ document.title }}">Download</a>
+    </li>
+  {% empty %}
+    <li class="empty">No documents have been published yet.</li>
+  {% endfor %}
+</ul>
+{% include "community/pagination.html" %}
+{% endblock %}

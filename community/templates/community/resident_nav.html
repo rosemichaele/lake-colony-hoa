@@ -1,0 +1,11 @@
+<nav class="resident-nav" aria-label="Resident navigation">
+  <a href="{% url 'resident_home' %}">Resident portal</a>
+  <a href="{% url 'documents' %}">Documents</a>
+  <a href="{% url 'topics' %}">Discussions</a>
+  <a href="{% url 'password_change' %}">Change password</a>
+  {% if user.is_staff %}<a href="{% url 'admin:index' %}">Administration</a>{% endif %}
+  <form action="{% url 'logout' %}" method="post">
+    {% csrf_token %}
+    <button type="submit" class="link-button">Sign out</button>
+  </form>
+</nav>

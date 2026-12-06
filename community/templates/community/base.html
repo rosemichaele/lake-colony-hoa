@@ -1,0 +1,40 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Lake Colony HOA{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'community/site.css' %}">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="{% url 'home' %}">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>Lake Colony<span class="brand-small">Homeowners Association</span></span>
+      </a>
+      <nav class="navigation" aria-label="Main navigation">
+        <a href="{% url 'home' %}"{% if request.resolver_match.url_name == 'home' %} aria-current="page"{% endif %}>Home</a>
+        <a href="{% url 'calendar' %}"{% if request.resolver_match.url_name == 'calendar' %} aria-current="page"{% endif %}>Calendar</a>
+        <a href="{% url 'home' %}#contact">Contact</a>
+        {% if user.is_authenticated %}
+          <a class="button button-small" href="{% url 'resident_home' %}">Resident portal</a>
+        {% else %}
+          <a class="button button-small" href="{% url 'login' %}">Resident sign in</a>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    {% block main %}{% endblock %}
+  </main>
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div><strong>Lake Colony HOA</strong><span>East Cobb · Marietta, Georgia</span></div>
+      <a href="{% url 'home' %}#contact">Contact the HOA <span aria-hidden="true">↗</span></a>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{% extends "community/resident_base.html" %}
+{% block title %}Discussions | Lake Colony HOA{% endblock %}
+{% block resident_content %}
+<div class="section-heading">
+  <h1>Discussions</h1>
+  <a class="button" href="{% url 'new_topic' %}">Start a topic</a>
+</div>
+<ul class="stack">
+  {% for topic in page_obj %}
+    <li class="panel">
+      <h2><a href="{% url 'topic_detail' topic.pk %}">{{ topic.title }}</a></h2>
+      <p class="metadata">
+        {{ topic.author.get_username|default:"Former resident" }} · {{ topic.created_at|date:"M j, Y" }} ·
+        {{ topic.reply_count }} repl{{ topic.reply_count|pluralize:"y,ies" }}{% if topic.is_locked %} · Locked{% endif %}
+      </p>
+    </li>
+  {% empty %}
+    <li class="empty">No topics yet.</li>
+  {% endfor %}
+</ul>
+{% include "community/pagination.html" %}
+{% endblock %}

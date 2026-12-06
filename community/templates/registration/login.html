@@ -1,0 +1,16 @@
+{% extends "community/base.html" %}
+{% block title %}Resident sign in | Lake Colony HOA{% endblock %}
+{% block main %}
+<div class="wrap section-spacing">
+  <div class="auth-panel panel">
+    <h1>Resident sign in</h1>
+    <form class="form" method="post">
+      {% csrf_token %}
+      {{ form.as_div }}
+      <input type="hidden" name="next" value="{{ next }}">
+      <button type="submit" class="button">Sign in</button>
+    </form>
+    <p>Need an account or a password reset? <a href="{% url 'home' %}#contact">Contact the HOA</a>.</p>
+  </div>
+</div>
+{% endblock %}

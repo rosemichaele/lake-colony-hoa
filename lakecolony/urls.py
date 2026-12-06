@@ -1,0 +1,35 @@
+from django.contrib import admin
+from django.contrib.auth import views as auth_views
+from django.urls import path
+from django.views.generic import RedirectView
+
+from community import views
+
+urlpatterns = [
+    path("", views.home, name="home"),
+    path("calendar/", views.community_calendar, name="calendar"),
+    path("index.html", RedirectView.as_view(pattern_name="home", permanent=True)),
+    path("calendar-of-events.html", RedirectView.as_view(pattern_name="calendar", permanent=True)),
+    path("hoa-documents.html", RedirectView.as_view(pattern_name="documents", permanent=True)),
+    path("apps/member/login", RedirectView.as_view(pattern_name="login")),
+    path("login/", auth_views.LoginView.as_view(), name="login"),
+    path("logout/", auth_views.LogoutView.as_view(), name="logout"),
+    path(
+        "account/password/",
+        auth_views.PasswordChangeView.as_view(template_name="community/password_change_form.html"),
+        name="password_change",
+    ),
+    path(
+        "account/password/done/",
+        auth_views.PasswordChangeDoneView.as_view(template_name="community/password_change_done.html"),
+        name="password_change_done",
+    ),
+    path("residents/", views.resident_home, name="resident_home"),
+    path("residents/documents/", views.documents, name="documents"),
+    path("residents/documents/<int:pk>/download/", views.download_document, name="download_document"),
+    path("residents/discussions/", views.topics, name="topics"),
+    path("residents/discussions/new/", views.new_topic, name="new_topic"),
+    path("residents/discussions/<int:pk>/", views.topic_detail, name="topic_detail"),
+    path("staff-document/<str:name>/", views.admin_document_file, name="admin_document_file"),
+    path("admin/", admin.site.urls),
+]

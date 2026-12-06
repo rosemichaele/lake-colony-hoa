@@ -1,0 +1,13 @@
+{% extends "community/resident_base.html" %}
+{% block title %}Start a topic | Lake Colony HOA{% endblock %}
+{% block resident_content %}
+<div class="reading">
+  <a class="text-link" href="{% url 'topics' %}">← Back to discussions</a>
+  <h1>Start a topic</h1>
+  <form class="form" method="post">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <button class="button" type="submit">Post topic</button>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "community/resident_base.html" %}
+{% block title %}{{ topic.title }} | Lake Colony HOA{% endblock %}
+{% block resident_content %}
+<div class="reading">
+  <a class="text-link" href="{% url 'topics' %}">← Back to discussions</a>
+  <h1>{{ topic.title }}</h1>
+  <div class="panel">
+    <p class="metadata">{{ topic.author.get_username|default:"Former resident" }} · {{ topic.created_at|date:"M j, Y, g:i A" }}</p>
+    {{ topic.body|linebreaks }}
+  </div>
+  <section class="topic-replies" aria-labelledby="replies-heading">
+    <h2 id="replies-heading">Replies</h2>
+    {% for reply in page_obj %}
+      <article class="panel" id="reply-{{ reply.pk }}">
+        <p class="metadata">{{ reply.author.get_username|default:"Former resident" }} · {{ reply.created_at|date:"M j, Y, g:i A" }}</p>
+        {{ reply.body|linebreaks }}
+      </article>
+    {% empty %}
+      <p>No replies yet.</p>
+    {% endfor %}
+    {% include "community/pagination.html" %}
+  </section>
+  {% if topic.is_locked %}
+    <p class="empty">This discussion is closed to new replies.</p>
+  {% else %}
+    <form class="form" method="post">
+      {% csrf_token %}
+      {{ form.as_div }}
+      <button class="button" type="submit">Post reply</button>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

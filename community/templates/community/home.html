@@ -1,0 +1,59 @@
+{% extends "community/base.html" %}
+{% load static %}
+{% block main %}
+<section class="hero">
+  <div class="wrap hero-layout">
+    <div class="hero-copy">
+      <p class="eyebrow">East Cobb · Marietta, Georgia</p>
+      <h1>{{ homepage.heading|default:"Welcome to Lake Colony" }}</h1>
+      {% if homepage.introduction %}{{ homepage.introduction|linebreaks }}{% endif %}
+      <div class="hero-actions">
+        <a class="button" href="{% url 'calendar' %}">Explore the calendar <span aria-hidden="true">→</span></a>
+        {% if user.is_authenticated %}
+          <a class="text-link" href="{% url 'resident_home' %}">Resident portal <span aria-hidden="true">↗</span></a>
+        {% else %}
+          <a class="text-link" href="{% url 'login' %}">Resident portal <span aria-hidden="true">↗</span></a>
+        {% endif %}
+      </div>
+    </div>
+    <figure class="hero-photo">
+      <img src="{% static 'community/neighborhood.webp' %}" alt="Illustrative view of a tree-lined residential street" width="1200" height="800">
+    </figure>
+  </div>
+</section>
+<section class="wrap section-spacing" aria-labelledby="upcoming-heading">
+  <div class="section-heading">
+    <h2 id="upcoming-heading">Upcoming events</h2>
+    <a class="text-link" href="{% url 'calendar' %}">View full calendar <span aria-hidden="true">→</span></a>
+  </div>
+  {% if events %}
+    <ul class="event-list">
+      {% for event in events %}
+        <li class="panel">
+          <time datetime="{{ event.date|date:'Y-m-d' }}">{{ event.date|date:"M j, Y" }} · {% if event.start_time %}{{ event.start_time|time:"g:i A" }} ET{% else %}All day{% endif %}</time>
+          <h3><a href="{% url 'calendar' %}?month={{ event.date|date:'Y-m' }}#event-{{ event.pk }}">{{ event.title }}</a></h3>
+          {% if event.location %}<p>{{ event.location }}</p>{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="empty">There are no upcoming events on the calendar.</div>
+  {% endif %}
+</section>
+{% if homepage %}
+  <section class="community-section">
+    <div class="wrap section-spacing">
+      <h2>About the neighborhood</h2>
+      <div class="community-grid">
+        <article class="panel"><h3>Recreation Club</h3>{{ homepage.amenities|linebreaks }}</article>
+        <article class="panel"><h3>Location and schools</h3>{{ homepage.location|linebreaks }}</article>
+        <article class="panel"><h3>Neighborhood reminders</h3>{{ homepage.reminders|linebreaks }}</article>
+      </div>
+    </div>
+  </section>
+  <section class="wrap section-spacing contact" id="contact">
+    <div><h2>Contact the HOA</h2><a class="text-link" href="mailto:{{ homepage.contact_email }}">{{ homepage.contact_email }}</a></div>
+    <address>{{ homepage.mailing_address|linebreaksbr }}</address>
+  </section>
+{% endif %}
+{% endblock %}
