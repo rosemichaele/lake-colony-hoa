@@ -30,6 +30,10 @@ if [ ! -f "$release/manage.py" ] || [ ! -f "$release/requirements-prod.txt" ]; t
   exit 1
 fi
 
+# Settings from the production env file (read once; the file is root-readable).
+data_dir="$(set -a; . "$ENV_FILE"; echo "${DJANGO_DATA_DIR:-/srv/lakecolony/var}")"
+host="$(set -a; . "$ENV_FILE"; echo "${DJANGO_ALLOWED_HOSTS:-localhost}" | tr -d ' ' | cut -d, -f1)"
+
 # Everything below that touches the app runs as the unprivileged app user with the production environment.
 run_app() {
   sudo -u "$APP_USER" bash -c 'set -euo pipefail; set -a; . "$1"; set +a; cd "$2"; shift 2; "$@"' _ "$ENV_FILE" "$APP_DIR" "$@"
@@ -37,8 +41,6 @@ run_app() {
 
 if [ -d "$BACKUP_DIR" ] && [ -x "$APP_DIR/deploy/backup.sh" ]; then
   echo "==> Backing up before deploy"
-  # DJANGO_DATA_DIR comes from the env file; fall back to the documented default.
-  data_dir="$(set -a; . "$ENV_FILE"; echo "${DJANGO_DATA_DIR:-/srv/lakecolony/var}")"
   sudo -u "$APP_USER" env DJANGO_DATA_DIR="$data_dir" BACKUP_DIR="$BACKUP_DIR" "$APP_DIR/deploy/backup.sh"
 fi
 
@@ -57,14 +59,12 @@ run_app .venv/bin/python manage.py check --deploy || true  # warnings (e.g. HSTS
 
 # collectstatic skips files that have not changed, so static files written earlier with restrictive
 # permissions would stay unreadable by Caddy. Public assets only; never touch the rest of the data dir.
-data_dir="$(set -a; . "$ENV_FILE"; echo "${DJANGO_DATA_DIR:-/srv/lakecolony/var}")"
 chmod -R a+rX "$data_dir/static"
 
 echo "==> Restarting $SERVICE"
 systemctl restart "$SERVICE"
 
 echo "==> Health check"
-host="$(set -a; . "$ENV_FILE"; echo "${DJANGO_ALLOWED_HOSTS:-localhost}" | cut -d, -f1)"
 for _ in 1 2 3 4 5 6 7 8 9 10; do
   if curl -fsS -o /dev/null -H "Host: $host" -H "X-Forwarded-Proto: https" http://127.0.0.1:8000/; then
     echo "Deploy OK ($host)"

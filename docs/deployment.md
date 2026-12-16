@@ -178,6 +178,8 @@ chown deploy:deploy /home/deploy/.ssh/authorized_keys && chmod 600 /home/deploy/
 | `DEPLOY_SSH_KEY` | Contents of the private key file `lakecolony-deploy` |
 | `DEPLOY_KNOWN_HOSTS` | Output of `ssh-keyscan -t ed25519 <host>` (verify the fingerprint against the server first) |
 
+The first automated deploy removes `/srv/lakecolony/app/.git` if there is one (the app folder is replaced by the release), so the `git pull` flow in section 6 no longer applies afterwards; deploy through the workflow instead.
+
 Then delete the local private key file. Use a different environment, key and secrets for each server.
 
 ## Not covered yet

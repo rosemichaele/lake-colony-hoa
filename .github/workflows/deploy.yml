@@ -46,5 +46,5 @@ jobs:
         run: |
           # The server key is restricted to run /usr/local/bin/lakecolony-deploy, which reads this tarball.
           git archive --format=tar HEAD | ssh \
-            -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=15 \
             "$DEPLOY_USER@$DEPLOY_HOST"
