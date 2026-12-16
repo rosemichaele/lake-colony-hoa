@@ -31,7 +31,7 @@
         <button class="carousel-arrow carousel-arrow-next" type="button" data-carousel-next aria-label="Next photo">
           <span aria-hidden="true">›</span>
         </button>
-        <div class="carousel-dots" role="tablist" aria-label="Choose a neighborhood photo">
+        <div class="carousel-dots" role="group" aria-label="Choose a neighborhood photo">
           {% for slide in slides %}
             <button
               class="carousel-dot{% if forloop.first %} is-active{% endif %}"

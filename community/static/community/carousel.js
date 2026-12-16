@@ -14,6 +14,8 @@
 
     var current = 0;
     var timer = null;
+    var hovered = false;
+    var focused = false;
 
     function show(index) {
       current = (index + slides.length) % slides.length;
@@ -37,7 +39,7 @@
     }
 
     function start() {
-      if (reducedMotion || timer !== null) {
+      if (reducedMotion || hovered || focused || timer !== null) {
         return;
       }
       timer = window.setInterval(function () {
@@ -81,10 +83,24 @@
       }
     });
 
-    carousel.addEventListener("mouseenter", stop);
-    carousel.addEventListener("mouseleave", start);
-    carousel.addEventListener("focusin", stop);
-    carousel.addEventListener("focusout", start);
+    carousel.addEventListener("mouseenter", function () {
+      hovered = true;
+      stop();
+    });
+    carousel.addEventListener("mouseleave", function () {
+      hovered = false;
+      start();
+    });
+    carousel.addEventListener("focusin", function () {
+      focused = true;
+      stop();
+    });
+    carousel.addEventListener("focusout", function (event) {
+      if (!carousel.contains(event.relatedTarget)) {
+        focused = false;
+        start();
+      }
+    });
 
     start();
   });

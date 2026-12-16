@@ -58,12 +58,12 @@ NEIGHBORHOOD_PHOTOS = (
     },
     {
         "src": "community/photos/kitchen-window-1.jpg",
-        "alt": "Neighborhood wildlife seen outside a resident's kitchen window",
+        "alt": "White-tailed deer standing on a wooded ivy-covered hillside next to a bird feeder",
         "caption": "Look what's outside my kitchen window.",
     },
     {
         "src": "community/photos/kitchen-window-2.jpg",
-        "alt": "Seasonal view outside the same resident's kitchen window in a different month",
+        "alt": "Red fox sitting beside a stone retaining wall in a backyard seen through a kitchen window",
         "caption": "Same window different month",
     },
     {
