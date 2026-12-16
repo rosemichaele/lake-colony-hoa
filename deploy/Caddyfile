@@ -1,0 +1,16 @@
+# /etc/caddy/Caddyfile — replace example.org with the real domain.
+# Caddy obtains and renews the HTTPS certificate automatically.
+example.org {
+	encode gzip
+
+	# Public static assets only (collectstatic output). Private documents are NEVER served from here.
+	handle_path /static/* {
+		root * /srv/lakecolony/var/static
+		file_server
+	}
+
+	# Everything else goes to Django. Caddy sets X-Forwarded-Proto for us.
+	handle {
+		reverse_proxy 127.0.0.1:8000
+	}
+}

@@ -39,6 +39,10 @@ Common tasks are defined in the `justfile` (requires [just](https://just.systems
 
 Without `just`, you can run `DJANGO_DEBUG=1 python manage.py test` (with `$env:DJANGO_DEBUG = "1"` on Windows PowerShell) and `ruff check .` directly with `.venv` active.
 
+## Deployment
+
+See [docs/deployment.md](docs/deployment.md) for running on a VPS with gunicorn, Caddy, and SQLite backups.
+
 ## Manage the site
 
 | In Django admin | How to use it |
