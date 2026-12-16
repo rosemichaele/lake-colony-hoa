@@ -17,6 +17,62 @@ from django.views.decorators.http import require_safe
 from .forms import ReplyForm, TopicForm
 from .models import Document, Event, HomePage, Topic
 
+HOMEPAGE_SLIDES = (
+    {
+        "src": "community/carousel/entrance-sign.png",
+        "alt": "Lake Colony stone and wrought-iron neighborhood entrance sign with flowers",
+        "caption": "Lake Colony neighborhood entrance",
+    },
+    {
+        "src": "community/carousel/playground.png",
+        "alt": "Lake Colony Recreation Club wooden playground with swings and slides",
+        "caption": "Recreation Club playground",
+    },
+    {
+        "src": "community/carousel/tennis-courts.jpg",
+        "alt": "Two blue tennis courts at the Lake Colony Recreation Club surrounded by trees",
+        "caption": "Recreation Club tennis courts",
+    },
+    {
+        "src": "community/carousel/pool-entrance.jpg",
+        "alt": "Walkway and stairs leading down to the Lake Colony Recreation Club swimming pool",
+        "caption": "Walkway to the swimming pool",
+    },
+    {
+        "src": "community/carousel/swimming-pool.jpg",
+        "alt": "Lake Colony Recreation Club swimming pool with lounge chairs and umbrellas",
+        "caption": "Recreation Club swimming pool",
+    },
+    {
+        "src": "community/carousel/pool-gazebo.jpg",
+        "alt": "Poolside wooden deck and covered gazebo with seating at Lake Colony Recreation Club",
+        "caption": "Poolside deck and gazebo",
+    },
+)
+
+NEIGHBORHOOD_PHOTOS = (
+    {
+        "src": "community/photos/fall-color.jpg",
+        "alt": "Autumn foliage along a Lake Colony neighborhood street",
+        "caption": "Fall color is glorious in our neighborhood.",
+    },
+    {
+        "src": "community/photos/kitchen-window-1.jpg",
+        "alt": "White-tailed deer standing on a wooded ivy-covered hillside next to a bird feeder",
+        "caption": "Look what's outside my kitchen window.",
+    },
+    {
+        "src": "community/photos/kitchen-window-2.jpg",
+        "alt": "Red fox sitting beside a stone retaining wall in a backyard seen through a kitchen window",
+        "caption": "Same window different month",
+    },
+    {
+        "src": "community/photos/december-2017-snow.jpg",
+        "alt": "Snow-covered Lake Colony neighborhood in December 2017",
+        "caption": "Snow in December 2017",
+    },
+)
+
 
 def home(request):
     """Render the public homepage with the next three upcoming published events."""
@@ -26,6 +82,19 @@ def home(request):
         {
             "homepage": HomePage.objects.first(),
             "events": Event.objects.filter(is_published=True, date__gte=timezone.localdate())[:3],
+            "slides": HOMEPAGE_SLIDES,
+        },
+    )
+
+
+def photos(request):
+    """Render the public neighborhood photo gallery."""
+    return render(
+        request,
+        "community/photos.html",
+        {
+            "neighborhood_photos": NEIGHBORHOOD_PHOTOS,
+            "amenity_photos": HOMEPAGE_SLIDES,
         },
     )
 

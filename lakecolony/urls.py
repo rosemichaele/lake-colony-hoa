@@ -8,8 +8,10 @@ from community import views
 urlpatterns = [
     path("", views.home, name="home"),
     path("calendar/", views.community_calendar, name="calendar"),
+    path("photos/", views.photos, name="photos"),
     path("index.html", RedirectView.as_view(pattern_name="home", permanent=True)),
     path("calendar-of-events.html", RedirectView.as_view(pattern_name="calendar", permanent=True)),
+    path("photos.html", RedirectView.as_view(pattern_name="photos", permanent=True)),
     path("hoa-documents.html", RedirectView.as_view(pattern_name="documents", permanent=True)),
     path("apps/member/login", RedirectView.as_view(pattern_name="login")),
     path("login/", auth_views.LoginView.as_view(), name="login"),

@@ -1,0 +1,57 @@
+{% extends "community/base.html" %}
+{% load static %}
+{% block title %}Photos · Lake Colony HOA{% endblock %}
+{% block main %}
+<section class="wrap section-spacing">
+  <div class="section-heading">
+    <h1>Neighborhood photos</h1>
+  </div>
+  <p class="lede">Scenes around Lake Colony and the Lake Colony Recreation Club across the seasons. Select any photo to open the slideshow.</p>
+
+  <h2 class="gallery-heading">Around the neighborhood</h2>
+  <div class="photo-grid">
+    {% for photo in neighborhood_photos %}
+      <figure class="panel photo-card">
+        <button class="photo-card-trigger" type="button" data-lightbox-trigger aria-label="View photo: {{ photo.caption }}">
+          <img src="{% static photo.src %}" alt="{{ photo.alt }}" loading="lazy">
+          <figcaption>{{ photo.caption }}</figcaption>
+        </button>
+      </figure>
+    {% endfor %}
+  </div>
+
+  <h2 class="gallery-heading">Recreation Club &amp; Entrance</h2>
+  <div class="photo-grid">
+    {% for photo in amenity_photos %}
+      <figure class="panel photo-card">
+        <button class="photo-card-trigger" type="button" data-lightbox-trigger aria-label="View photo: {{ photo.caption }}">
+          <img src="{% static photo.src %}" alt="{{ photo.alt }}" loading="lazy">
+          <figcaption>{{ photo.caption }}</figcaption>
+        </button>
+      </figure>
+    {% endfor %}
+  </div>
+</section>
+
+<dialog class="lightbox" data-lightbox aria-label="Neighborhood photo slideshow">
+  <div class="lightbox-frame">
+    <button class="lightbox-close" type="button" data-lightbox-close aria-label="Close slideshow">
+      <span aria-hidden="true">×</span>
+    </button>
+    <div class="lightbox-stage">
+      <button class="lightbox-arrow lightbox-arrow-prev" type="button" data-lightbox-prev aria-label="Previous photo">
+        <span aria-hidden="true">‹</span>
+      </button>
+      <img class="lightbox-image" data-lightbox-image alt="">
+      <button class="lightbox-arrow lightbox-arrow-next" type="button" data-lightbox-next aria-label="Next photo">
+        <span aria-hidden="true">›</span>
+      </button>
+    </div>
+    <div class="lightbox-bar">
+      <p class="lightbox-caption" data-lightbox-caption></p>
+      <p class="lightbox-counter" data-lightbox-counter aria-live="polite"></p>
+    </div>
+  </div>
+</dialog>
+<script src="{% static 'community/lightbox.js' %}" defer></script>
+{% endblock %}

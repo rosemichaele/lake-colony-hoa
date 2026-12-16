@@ -16,11 +16,37 @@
         {% endif %}
       </div>
     </div>
-    <figure class="hero-photo">
-      <img src="{% static 'community/neighborhood.webp' %}" alt="Illustrative view of a tree-lined residential street" width="1200" height="800">
-    </figure>
+    <div class="hero-photo">
+      <div class="hero-carousel" data-carousel role="region" aria-roledescription="carousel" aria-label="Lake Colony neighborhood photos">
+        <div class="carousel-track">
+          {% for slide in slides %}
+            <figure class="carousel-slide{% if forloop.first %} is-active{% endif %}" data-carousel-slide aria-hidden="{% if forloop.first %}false{% else %}true{% endif %}">
+              <img src="{% static slide.src %}" alt="{{ slide.alt }}"{% if not forloop.first %} loading="lazy"{% endif %}>
+            </figure>
+          {% endfor %}
+        </div>
+        <button class="carousel-arrow carousel-arrow-prev" type="button" data-carousel-prev aria-label="Previous photo">
+          <span aria-hidden="true">‹</span>
+        </button>
+        <button class="carousel-arrow carousel-arrow-next" type="button" data-carousel-next aria-label="Next photo">
+          <span aria-hidden="true">›</span>
+        </button>
+        <div class="carousel-dots" role="group" aria-label="Choose a neighborhood photo">
+          {% for slide in slides %}
+            <button
+              class="carousel-dot{% if forloop.first %} is-active{% endif %}"
+              type="button"
+              data-carousel-dot="{{ forloop.counter0 }}"
+              aria-label="Show photo {{ forloop.counter }} of {{ slides|length }}"
+              aria-current="{% if forloop.first %}true{% else %}false{% endif %}"
+            ></button>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
   </div>
 </section>
+<script src="{% static 'community/carousel.js' %}" defer></script>
 <section class="wrap section-spacing" aria-labelledby="upcoming-heading">
   <div class="section-heading">
     <h2 id="upcoming-heading">Upcoming events</h2>
@@ -52,7 +78,10 @@
     </div>
   </section>
   <section class="wrap section-spacing contact" id="contact">
-    <div><h2>Contact the HOA</h2><a class="text-link" href="mailto:{{ homepage.contact_email }}">{{ homepage.contact_email }}</a></div>
+    <div>
+      <h2>Contact the HOA</h2>
+      <a class="text-link" href="mailto:{{ homepage.contact_email }}">Email the Board of Directors</a>
+    </div>
     <address>{{ homepage.mailing_address|linebreaksbr }}</address>
   </section>
 {% endif %}

@@ -22,11 +22,30 @@ class PublicSiteTests(TestCase):
         self.assertContains(home, "Updated by the HOA")
         self.assertContains(home, published.title)
         self.assertNotContains(home, "Draft only")
+        self.assertContains(home, "data-carousel")
+        self.assertContains(home, "community/carousel/entrance-sign.png")
+        self.assertContains(home, "community/carousel/pool-gazebo.jpg")
+        self.assertContains(home, "https://www.facebook.com/lakecolonyhoa")
+        self.assertContains(home, "Email the Board of Directors")
+        self.assertContains(home, "mailto:lakecolonyhoa@gmail.com")
+        self.assertNotContains(home, "Community Facebook group")
 
         month = self.client.get(reverse("calendar"), {"month": today.strftime("%Y-%m")})
         self.assertContains(month, published.title)
         self.assertNotContains(month, "Draft only")
         self.assertEqual(self.client.get(reverse("calendar"), {"month": "next"}).status_code, 404)
+
+    def test_photos_page_and_legacy_redirect(self):
+        """Verify the public photos gallery renders and the legacy photos.html URL redirects."""
+        self.assertRedirects(self.client.get("/photos.html"), reverse("photos"), status_code=301)
+        response = self.client.get(reverse("photos"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Fall color is glorious in our neighborhood.")
+        self.assertContains(response, "Snow in December 2017")
+        self.assertContains(response, "community/photos/fall-color.jpg")
+        self.assertContains(response, "community/carousel/entrance-sign.png")
+        self.assertContains(response, "data-lightbox-trigger")
+        self.assertContains(response, "data-lightbox")
 
 
 class ResidentPortalTests(TestCase):
