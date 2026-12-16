@@ -13,7 +13,6 @@ from .storage import PrivateDocumentStorage
 
 class PublicSiteTests(TestCase):
     def test_homepage_uses_admin_content_and_calendar_excludes_drafts(self):
-        """Verify the homepage and calendar display published content and exclude drafts."""
         HomePage.objects.update(heading="Updated by the HOA")
         today = timezone.localdate()
         published = Event.objects.create(title="Annual meeting", date=today, is_published=True)
@@ -54,7 +53,6 @@ class ResidentPortalTests(TestCase):
         )
 
     def test_private_pages_redirect_and_public_static_cannot_serve_documents(self):
-        """Verify unauthenticated requests redirect to login and static paths do not expose documents."""
         document = self.create_document("Minutes", True)
         for name, args in (
             ("resident_home", []),
@@ -70,7 +68,6 @@ class ResidentPortalTests(TestCase):
         self.assertEqual(self.client.get("/static/" + document.file.name).status_code, 404)
 
     def test_admin_manageable_files_require_current_access(self):
-        """Verify document downloads enforce publication status, permissions, and active account status."""
         public = self.create_document("Minutes", True)
         draft = self.create_document("Draft minutes", False)
         self.client.force_login(self.resident)
@@ -99,7 +96,6 @@ class ResidentPortalTests(TestCase):
         self.assertRedirects(self.client.get(published_url), f"{reverse('login')}?next={published_url}")
 
     def test_resident_can_sign_in_start_topic_and_reply_until_locked(self):
-        """Verify resident login, topic creation, replying, hiding, and locking behavior."""
         self.assertRedirects(
             self.client.post(reverse("login"), {"username": "resident", "password": "test-resident-password"}),
             reverse("resident_home"),

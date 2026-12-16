@@ -26,6 +26,10 @@ ignore = [
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
+[tool.ruff.lint.per-file-ignores]
+"**/tests.py" = ["D102"]
+"**/test_*.py" = ["D102"]
+
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"

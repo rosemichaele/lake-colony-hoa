@@ -29,15 +29,15 @@ Install development tooling (Ruff) alongside the app dependencies:
 python -m pip install -r requirements-dev.txt
 ```
 
-Common tasks are defined in the `justfile`:
+Common tasks are defined in the `justfile` (requires [just](https://just.systems/)):
 
 - `just lint` — check Python/Django lint rules, docstrings, and formatting with Ruff
 - `just format` — auto-fix lint issues and format Python files
 - `just test` — run `python manage.py test` with `DJANGO_DEBUG=1`
 - `just check` — run both `lint` and `test`
-- `just hooks` — install `prek` git hooks for linting and [Conventional Commits](https://www.conventionalcommits.org/)
+- `just hooks` — install [prek](https://prek.j178.dev/) git hooks for linting and [Conventional Commits](https://www.conventionalcommits.org/) (install `prek` first, e.g. `brew install prek` or `uv tool install prek`)
 
-Without `just`, you can run `python manage.py test` and `ruff check .` directly with `.venv` active.
+Without `just`, you can run `DJANGO_DEBUG=1 python manage.py test` (with `$env:DJANGO_DEBUG = "1"` on Windows PowerShell) and `ruff check .` directly with `.venv` active.
 
 ## Manage the site
 

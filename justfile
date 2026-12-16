@@ -1,5 +1,5 @@
-python := if path_exists(".venv/bin/python") == "true" { ".venv/bin/python" } else { "python3" }
-ruff := if path_exists(".venv/bin/ruff") == "true" { ".venv/bin/ruff" } else { "ruff" }
+python := if path_exists(".venv/bin/python") == "true" { ".venv/bin/python" } else if path_exists(".venv/Scripts/python.exe") == "true" { ".venv/Scripts/python.exe" } else { "python3" }
+ruff := if path_exists(".venv/bin/ruff") == "true" { ".venv/bin/ruff" } else if path_exists(".venv/Scripts/ruff.exe") == "true" { ".venv/Scripts/ruff.exe" } else { "ruff" }
 
 # Show available recipes
 default:
