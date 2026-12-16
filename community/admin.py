@@ -9,9 +9,11 @@ admin.site.site_title = "Lake Colony HOA"
 @admin.register(HomePage)
 class HomePageAdmin(admin.ModelAdmin):
     def has_add_permission(self, request):
+        """Allow creating a homepage record only when none exists yet."""
         return super().has_add_permission(request) and not HomePage.objects.exists()
 
     def has_delete_permission(self, request, obj=None):
+        """Prevent deleting the singleton homepage record from admin."""
         return False
 
 
@@ -31,11 +33,13 @@ class DocumentAdmin(admin.ModelAdmin):
 
 @admin.action(description="Hide selected items from residents")
 def hide_items(modeladmin, request, queryset):
+    """Mark selected topics or replies as hidden from residents."""
     queryset.update(is_hidden=True)
 
 
 @admin.action(description="Show selected items to residents")
 def show_items(modeladmin, request, queryset):
+    """Restore visibility of selected topics or replies to residents."""
     queryset.update(is_hidden=False)
 
 

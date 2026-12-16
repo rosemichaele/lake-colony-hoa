@@ -32,17 +32,20 @@ class PublicSiteTests(TestCase):
 class ResidentPortalTests(TestCase):
     @classmethod
     def setUpTestData(cls):
+        """Create shared resident, admin, and topic fixtures for portal tests."""
         cls.resident = get_user_model().objects.create_user("resident", password="test-resident-password")
         cls.admin = get_user_model().objects.create_superuser("board", password="test-admin-password")
         cls.topic = Topic.objects.create(title="Neighbors", body="A resident discussion.", author=cls.resident)
 
     def setUp(self):
+        """Isolate private document storage in a temporary directory for each test."""
         field = Document._meta.get_field("file")
         temporary_root = self.enterContext(TemporaryDirectory())
         self.enterContext(override_settings(PRIVATE_DOCUMENT_ROOT=temporary_root))
         self.enterContext(patch.object(field, "storage", PrivateDocumentStorage()))
 
     def create_document(self, title, published):
+        """Create a test Document instance with an uploaded PDF payload."""
         return Document.objects.create(
             title=title,
             file=SimpleUploadedFile("minutes.pdf", b"test document", content_type="application/pdf"),

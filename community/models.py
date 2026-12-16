@@ -9,6 +9,7 @@ from .storage import PrivateDocumentStorage
 
 
 def document_upload_path(instance, filename):
+    """Return a randomized filename preserving the original lowercase extension."""
     return uuid4().hex + Path(filename).suffix.lower()
 
 

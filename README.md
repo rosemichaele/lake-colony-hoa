@@ -19,7 +19,25 @@ python manage.py runserver
 
 On Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1` and set `$env:DJANGO_DEBUG = "1"`.
 
-Open [the homepage](http://127.0.0.1:8000/), [the calendar](http://127.0.0.1:8000/calendar/), or [Django admin](http://127.0.0.1:8000/admin/). The database migration seeds the homepage. To run the tests, use `python manage.py test` with the local environment above active.
+Open [the homepage](http://127.0.0.1:8000/), [the calendar](http://127.0.0.1:8000/calendar/), or [Django admin](http://127.0.0.1:8000/admin/). The database migration seeds the homepage.
+
+## Development
+
+Install development tooling (Ruff) alongside the app dependencies:
+
+```sh
+python -m pip install -r requirements-dev.txt
+```
+
+Common tasks are defined in the `justfile` (requires [just](https://just.systems/)):
+
+- `just lint` — check Python/Django lint rules, docstrings, and formatting with Ruff
+- `just format` — auto-fix lint issues and format Python files
+- `just test` — run `python manage.py test` with `DJANGO_DEBUG=1`
+- `just check` — run both `lint` and `test`
+- `just hooks` — install [prek](https://prek.j178.dev/) git hooks for linting and [Conventional Commits](https://www.conventionalcommits.org/) (install `prek` first, e.g. `brew install prek` or `uv tool install prek`)
+
+Without `just`, you can run `DJANGO_DEBUG=1 python manage.py test` (with `$env:DJANGO_DEBUG = "1"` on Windows PowerShell) and `ruff check .` directly with `.venv` active.
 
 ## Manage the site
 
