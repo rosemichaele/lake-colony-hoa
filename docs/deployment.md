@@ -58,6 +58,8 @@ sudo -u lakecolony bash -c 'set -a; . /etc/lakecolony.env; set +a; \
   .venv/bin/python manage.py createsuperuser'
 ```
 
+If `/static/` files return 403 (Caddy cannot read them), static files from an older release were written with private permissions: run `chmod -R a+rX /srv/lakecolony/var/static`. Current releases set the right modes automatically.
+
 `check --deploy` will print warning `security.W004` (no `SECURE_HSTS_SECONDS`). It is only a warning and the command still succeeds.
 Once HTTPS works, consider enabling HSTS in `settings.py`; start with a short value, because browsers will refuse plain HTTP for that long.
 
@@ -124,7 +126,59 @@ sudo -u lakecolony bash -c 'set -a; . /etc/lakecolony.env; set +a; \
 sudo systemctl restart lakecolony
 ```
 
-Run `deploy/backup.sh` before updates that include migrations.
+Run `deploy/backup.sh` before updates that include migrations. Section 7 automates all of this.
+
+## 7. Automatic deploys (GitHub Actions)
+
+`.github/workflows/deploy.yml` deploys `main` to the server after the CI workflow passes (and can be run by hand from
+the Actions tab). It streams `git archive` of the commit over SSH to `deploy/deploy.sh` on the server, which
+syncs the files, installs dependencies, runs `migrate` and `collectstatic`, restarts the service, and health-checks
+the site. A backup is taken first if `/srv/lakecolony/backups` exists. The server needs no GitHub access, so this
+works for a private repository.
+
+The workflow's SSH key can run exactly one thing on the server: the deploy script.
+
+**One-time server setup (as root):**
+
+```sh
+apt install -y rsync
+adduser --disabled-password --gecos "" deploy
+# Install the script root-owned so a release cannot rewrite the code that runs as root.
+install -m 755 -o root -g root /srv/lakecolony/app/deploy/deploy.sh /usr/local/bin/lakecolony-deploy
+echo 'deploy ALL=(root) NOPASSWD: /usr/local/bin/lakecolony-deploy' > /etc/sudoers.d/lakecolony-deploy
+chmod 440 /etc/sudoers.d/lakecolony-deploy && visudo -cf /etc/sudoers.d/lakecolony-deploy
+```
+
+If the script is not on the server yet (the checkout predates it), copy it from your machine instead:
+`scp deploy/deploy.sh root@<host>:/usr/local/bin/lakecolony-deploy && ssh root@<host> 'chown root:root /usr/local/bin/lakecolony-deploy && chmod 755 /usr/local/bin/lakecolony-deploy'`.
+Re-run the install whenever `deploy/deploy.sh` itself changes; deploys do not update it.
+
+**Create a deploy key (on your own machine, no passphrase because CI uses it unattended):**
+
+```sh
+ssh-keygen -t ed25519 -N "" -C "lakecolony-deploy" -f ./lakecolony-deploy
+```
+
+Authorize the public key on the server, locked to the deploy command:
+
+```sh
+install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
+echo 'command="sudo /usr/local/bin/lakecolony-deploy",restrict <contents of lakecolony-deploy.pub>' \
+  > /home/deploy/.ssh/authorized_keys
+chown deploy:deploy /home/deploy/.ssh/authorized_keys && chmod 600 /home/deploy/.ssh/authorized_keys
+```
+
+**GitHub setup:** in the repository go to Settings → Environments, create an environment named `staging`
+(optionally require a reviewer to approve deploys), and add these environment secrets:
+
+| Secret | Value |
+| --- | --- |
+| `DEPLOY_HOST` | Server hostname or IP |
+| `DEPLOY_USER` | `deploy` |
+| `DEPLOY_SSH_KEY` | Contents of the private key file `lakecolony-deploy` |
+| `DEPLOY_KNOWN_HOSTS` | Output of `ssh-keyscan -t ed25519 <host>` (verify the fingerprint against the server first) |
+
+Then delete the local private key file. Use a different environment, key and secrets for each server.
 
 ## Not covered yet
 

@@ -84,6 +84,15 @@ STATIC_ROOT = DATA_DIR / "static"
 PRIVATE_DOCUMENT_ROOT = DATA_DIR / "private-documents"
 FILE_UPLOAD_PERMISSIONS = 0o600
 FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o700
+# collectstatic output is public and served by Caddy (a different OS user), so it must not inherit the
+# restrictive upload permissions above; otherwise Caddy answers 403 for every static asset.
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+        "OPTIONS": {"file_permissions_mode": 0o644, "directory_permissions_mode": 0o755},
+    },
+}
 
 if not DEBUG:
     # Behind a reverse proxy (Caddy) that terminates TLS, trust its X-Forwarded-Proto header.

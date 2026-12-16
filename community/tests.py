@@ -1,7 +1,12 @@
+import os
+import stat
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.staticfiles.storage import StaticFilesStorage
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -46,6 +51,18 @@ class PublicSiteTests(TestCase):
         self.assertContains(response, "community/carousel/entrance-sign.png")
         self.assertContains(response, "data-lightbox-trigger")
         self.assertContains(response, "data-lightbox")
+
+
+class StaticFilePermissionTests(TestCase):
+    def test_collected_static_files_are_readable_by_the_web_server(self):
+        """Verify collectstatic output is world-readable while uploads stay private."""
+        with TemporaryDirectory() as root:
+            storage = StaticFilesStorage(**settings.STORAGES["staticfiles"]["OPTIONS"], location=root)
+            storage.save("nested/site.css", ContentFile(b"body {}"))
+            self.assertEqual(stat.S_IMODE(os.stat(storage.path("nested/site.css")).st_mode), 0o644)
+            self.assertEqual(stat.S_IMODE(os.stat(storage.path("nested")).st_mode), 0o755)
+        self.assertEqual(settings.FILE_UPLOAD_PERMISSIONS, 0o600)
+        self.assertEqual(settings.FILE_UPLOAD_DIRECTORY_PERMISSIONS, 0o700)
 
 
 class ResidentPortalTests(TestCase):
