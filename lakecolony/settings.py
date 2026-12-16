@@ -86,6 +86,10 @@ FILE_UPLOAD_PERMISSIONS = 0o600
 FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o700
 
 if not DEBUG:
+    # Behind a reverse proxy (Caddy) that terminates TLS, trust its X-Forwarded-Proto header.
+    # Without this, SECURE_SSL_REDIRECT sees plain HTTP from the proxy and redirects forever.
+    # Only safe when gunicorn listens on localhost, never directly on a public interface.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True

@@ -26,3 +26,7 @@ check: lint test
 hooks:
     prek install
     prek install --hook-type commit-msg
+
+# Back up the database and private documents (see docs/deployment.md)
+backup:
+    deploy/backup.sh

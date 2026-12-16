@@ -1,0 +1,20 @@
+[Unit]
+Description=Lake Colony HOA (gunicorn)
+After=network.target
+
+[Service]
+User=lakecolony
+Group=lakecolony
+WorkingDirectory=/srv/lakecolony/app
+EnvironmentFile=/etc/lakecolony.env
+# Bind to localhost only: the app trusts X-Forwarded-Proto, so it must never be reachable directly.
+ExecStart=/srv/lakecolony/app/.venv/bin/gunicorn lakecolony.wsgi:application --bind 127.0.0.1:8000 --workers 2
+Restart=on-failure
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/srv/lakecolony/var
+
+[Install]
+WantedBy=multi-user.target
