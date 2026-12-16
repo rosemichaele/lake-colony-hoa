@@ -19,6 +19,7 @@ from .models import Document, Event, HomePage, Topic
 
 
 def home(request):
+    """Render the public homepage with the next three upcoming published events."""
     return render(
         request,
         "community/home.html",
@@ -30,6 +31,7 @@ def home(request):
 
 
 def community_calendar(request):
+    """Render the public monthly event calendar for the requested or current month."""
     today = timezone.localdate()
     month = today.replace(day=1)
     if "month" in request.GET:
@@ -55,10 +57,7 @@ def community_calendar(request):
             "today": today,
             "previous_month": (month - timedelta(days=1)) if month != date(2, 1, 1) else None,
             "next_month": (last_day + timedelta(days=1)) if month != date(9998, 12, 1) else None,
-            "weeks": [
-                [(day, events_by_date.get(day, ())) for day in week]
-                for week in weeks
-            ],
+            "weeks": [[(day, events_by_date.get(day, ())) for day in week] for week in weeks],
             "events": events,
         },
     )
@@ -67,18 +66,21 @@ def community_calendar(request):
 @never_cache
 @login_required
 def resident_home(request):
+    """Render the authenticated resident portal landing page."""
     return render(request, "community/residents.html")
 
 
 @never_cache
 @login_required
 def documents(request):
+    """Render a paginated list of published documents for active residents."""
     published = Document.objects.filter(is_published=True)
     page = Paginator(published, 25).get_page(request.GET.get("page"))
     return render(request, "community/documents.html", {"page_obj": page})
 
 
 def document_response(document):
+    """Stream a stored document as a downloadable attachment or raise Http404 if missing."""
     try:
         file = document.file.open("rb")
     except FileNotFoundError as exc:
@@ -98,6 +100,7 @@ def document_response(document):
 @login_required
 @require_safe
 def download_document(request, pk):
+    """Serve a published document to an authenticated resident."""
     return document_response(get_object_or_404(Document, pk=pk, is_published=True))
 
 
@@ -105,12 +108,14 @@ def download_document(request, pk):
 @permission_required("community.view_document", raise_exception=True)
 @require_safe
 def admin_document_file(request, name):
+    """Serve any stored document file to an authorized admin user."""
     return document_response(get_object_or_404(Document, file=name))
 
 
 @never_cache
 @login_required
 def topics(request):
+    """Render a paginated list of visible resident discussion topics."""
     visible = (
         Topic.objects.filter(is_hidden=False)
         .select_related("author")
@@ -124,6 +129,7 @@ def topics(request):
 @never_cache
 @login_required
 def new_topic(request):
+    """Display and process the form for starting a new resident discussion topic."""
     form = TopicForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
         topic = form.save(commit=False)
@@ -136,6 +142,7 @@ def new_topic(request):
 @never_cache
 @login_required
 def topic_detail(request, pk):
+    """Display a visible discussion topic with paginated replies and handle new replies."""
     visible = Topic.objects.filter(is_hidden=False).select_related("author")
     topic = get_object_or_404(visible, pk=pk)
     form = ReplyForm(request.POST if request.method == "POST" else None)
