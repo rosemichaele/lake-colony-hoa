@@ -1,0 +1,10 @@
+{% extends "community/base.html" %}
+{% block title %}Not available | Lake Colony HOA{% endblock %}
+{% block main %}
+<div class="wrap section-spacing reading">
+  <h1>You don't have access to this page</h1>
+  <p class="lede">This page is only available to HOA administrators. If you think you should have access, contact the HOA.</p>
+  <p><a class="button" href="{% url 'home' %}">Go to the homepage</a></p>
+  <p><a class="text-link" href="{% url 'home' %}#contact">Contact the HOA</a></p>
+</div>
+{% endblock %}
