@@ -142,10 +142,12 @@ sudo systemctl restart lakecolony
 | Trigger | Deploys to |
 | --- | --- |
 | Push to `main` (including merging a pull request) | **production**: `/srv/lakecolony`, `lakecolony.service`, port 8000 |
-| Pull request from a branch of this repository | **staging**: `/srv/lakecolony-staging`, `lakecolony-staging.service`, port 8001 |
+| Open pull request from a branch of this repository with the `deploy-staging` label | **staging**: `/srv/lakecolony-staging`, `lakecolony-staging.service`, port 8001 |
 | "Run workflow" on the Actions tab | the target you pick |
 
-Pull requests from forks never deploy. Staging is one shared site: the most recently updated pull request wins.
+Pull requests from forks never deploy. Staging is one shared site: the labeled pull request that most recently passed
+CI wins. Adding the label re-runs CI, which then deploys; each later push to a labeled pull request redeploys it.
+Removing the label stops further deploys but leaves the last one running.
 
 How it works: the workflow sends only a commit SHA over SSH. On the server, `deploy/deploy.sh` (installed as
 `/usr/local/bin/lakecolony-deploy`) fetches the repository's branches from GitHub, refuses commits that are not on
@@ -256,6 +258,12 @@ for env in production staging; do
   gh secret set DEPLOY_USER --env "$env" --body deploy
 done
 rm /tmp/lakecolony_known_hosts
+```
+
+Create the label that turns on staging deploys for a pull request:
+
+```sh
+gh label create deploy-staging --color 0E8A16 --description "Deploy this pull request to the staging site"
 ```
 
 Optional but recommended, in Settings → Environments → production: under "Deployment branches and tags" choose
