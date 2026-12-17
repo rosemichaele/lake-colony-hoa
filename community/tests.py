@@ -1,3 +1,5 @@
+import io
+import logging
 import os
 import stat
 from tempfile import TemporaryDirectory
@@ -6,12 +8,15 @@ from unittest.mock import patch
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.storage import StaticFilesStorage
+from django.core import mail
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import DatabaseError
 from django.test import TestCase, override_settings
-from django.urls import reverse
+from django.urls import path, reverse
 from django.utils import timezone
 
+from . import views
 from .models import Document, Event, HomePage, Reply, Topic
 from .storage import PrivateDocumentStorage
 
@@ -62,6 +67,67 @@ class PublicSiteTests(TestCase):
         self.assertContains(response, 'data-carousel-status aria-live="polite" aria-atomic="true"')
         self.assertContains(response, 'aria-label="Lake Colony neighborhood photos" tabindex="0"')
         self.assertContains(response, '<svg class="icon" aria-hidden="true" focusable="false"', count=4)
+
+
+def _raise_error(request):
+    """Raise an unhandled exception, standing in for a bug in a view."""
+    raise RuntimeError("simulated failure")
+
+
+# URLconf for ObservabilityTests, which point ROOT_URLCONF at this module.
+urlpatterns = [path("boom/", _raise_error), path("healthz/", views.healthz, name="healthz")]
+
+
+class HealthCheckTests(TestCase):
+    def test_reports_ok_when_database_is_reachable(self):
+        """Verify the health check answers 200 "ok", is never cached, and accepts only safe methods."""
+        response = self.client.get(reverse("healthz"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"ok\n")
+        self.assertIn("no-cache", response["Cache-Control"])
+        self.assertEqual(self.client.post(reverse("healthz")).status_code, 405)
+
+    def test_reports_unavailable_when_database_query_fails(self):
+        """Verify a database error turns the health check into a 503 so monitors alert."""
+        with (
+            patch("community.views.connection.cursor", side_effect=DatabaseError("disk I/O error")),
+            self.assertLogs("community.views", "WARNING"),
+        ):
+            response = self.client.get(reverse("healthz"))
+        self.assertEqual(response.status_code, 503)
+
+
+@override_settings(ADMINS=[("Admin", "admin@example.org")], ROOT_URLCONF="community.tests")
+class ObservabilityTests(TestCase):
+    def setUp(self):
+        """Capture the console log handler's output so tests can inspect it without printing it."""
+        self.console = io.StringIO()
+        handler = next(h for h in logging.getLogger().handlers if h.name == "console")
+        patcher = patch.object(handler, "stream", self.console)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_unhandled_error_is_logged_and_emailed_to_admins(self):
+        """Verify a 500 writes its traceback to the console log and emails the admins."""
+        client = self.client_class(raise_request_exception=False)
+        self.assertEqual(client.get("/boom/").status_code, 500)
+        self.assertIn("RuntimeError: simulated failure", self.console.getvalue())
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["admin@example.org"])
+        self.assertIn("/boom/", mail.outbox[0].subject)
+
+    def test_failed_health_check_is_logged_but_not_emailed(self):
+        """Verify a 503 from /healthz/ reaches the log without emailing admins on every uptime poll."""
+        with patch("community.views.connection.cursor", side_effect=DatabaseError("disk I/O error")):
+            self.assertEqual(self.client.get("/healthz/").status_code, 503)
+        self.assertIn("Service Unavailable: /healthz/", self.console.getvalue())
+        self.assertEqual(mail.outbox, [])
+
+    def test_bad_host_header_is_logged_but_not_emailed(self):
+        """Verify bot requests with an unknown Host header are logged without alerting anyone."""
+        self.assertEqual(self.client.get("/boom/", HTTP_HOST="attacker.example").status_code, 400)
+        self.assertIn("DisallowedHost", self.console.getvalue())
+        self.assertEqual(mail.outbox, [])
 
 
 class StaticFilePermissionTests(TestCase):
