@@ -1,56 +1,100 @@
 #!/usr/bin/env bash
-# Deploy a release tarball (read from stdin) to this server. Run as root, normally via the GitHub Actions
-# "Deploy" workflow:  git archive HEAD | ssh deploy@host     (see docs/deployment.md, "Automatic deploys").
+# Deploy one commit of the public GitHub repository to production or staging on this server.
 #
-# Install once, root-owned, so a release cannot change the script that runs as root:
+#   sudo lakecolony-deploy <production|staging> <40-character commit SHA>
+#
+# GitHub Actions calls this over SSH. Each target has its own deploy key whose forced command fixes the target
+# (docs/deployment.md, "Automatic deploys"). Install once, root-owned, so no commit can change what runs as root:
+#
 #   sudo install -m 755 -o root -g root deploy/deploy.sh /usr/local/bin/lakecolony-deploy
 #
-# Steps: unpack -> sync into the app dir (keeps .venv) -> pip install -> migrate -> collectstatic ->
-# restart -> health check. Takes a backup first if /srv/lakecolony/backups exists.
+# Steps: fetch -> check the commit is allowed for the target -> backup (if the backups dir exists) -> checkout ->
+# pip install -> migrate -> collectstatic -> restart -> health check. The first run turns an empty or non-git app
+# directory into a checkout and creates the virtualenv, so a new target only needs its user, env file, systemd unit
+# and Caddy site.
 set -euo pipefail
 
-APP_DIR="${APP_DIR:-/srv/lakecolony/app}"
-APP_USER="${APP_USER:-lakecolony}"
-ENV_FILE="${ENV_FILE:-/etc/lakecolony.env}"
-SERVICE="${SERVICE:-lakecolony}"
-BACKUP_DIR="${BACKUP_DIR:-/srv/lakecolony/backups}"
+REPO_URL="${REPO_URL:-https://github.com/rosemichaele/lake-colony-hoa.git}"
 
-if [ "$(id -u)" -ne 0 ]; then
-  echo "deploy.sh must run as root (use sudo)." >&2
-  exit 1
-fi
-
-# Start somewhere every user can read: the SSH login's cwd (/home/deploy) is not readable by the app user.
-cd /
-
-release="$(mktemp -d)"
-trap 'rm -rf "$release"' EXIT
-
-echo "==> Unpacking release"
-tar -x --no-same-owner --no-same-permissions -C "$release"
-if [ ! -f "$release/manage.py" ] || [ ! -f "$release/requirements-prod.txt" ]; then
-  echo "Release tarball does not look like the Lake Colony app; aborting." >&2
-  exit 1
-fi
-
-# Settings from the production env file (read once; the file is root-readable).
-data_dir="$(set -a; . "$ENV_FILE"; echo "${DJANGO_DATA_DIR:-/srv/lakecolony/var}")"
-host="$(set -a; . "$ENV_FILE"; echo "${DJANGO_ALLOWED_HOSTS:-localhost}" | tr -d ' ' | cut -d, -f1)"
-
-# Everything below that touches the app runs as the unprivileged app user with the production environment.
-run_app() {
-  sudo -u "$APP_USER" bash -c 'set -euo pipefail; set -a; . "$1"; set +a; cd "$2"; shift 2; "$@"' _ "$ENV_FILE" "$APP_DIR" "$@"
+usage() {
+  echo "usage: lakecolony-deploy <production|staging> <commit-sha>" >&2
+  exit 2
 }
 
-if [ -d "$BACKUP_DIR" ] && [ -x "$APP_DIR/deploy/backup.sh" ]; then
-  echo "==> Backing up before deploy"
-  sudo -u "$APP_USER" env DJANGO_DATA_DIR="$data_dir" BACKUP_DIR="$BACKUP_DIR" "$APP_DIR/deploy/backup.sh"
+target="${1:-}"
+sha="${2:-}"
+case "$target" in
+  production)
+    APP_ROOT=/srv/lakecolony APP_USER=lakecolony ENV_FILE=/etc/lakecolony.env SERVICE=lakecolony PORT=8000
+    ;;
+  staging)
+    APP_ROOT=/srv/lakecolony-staging APP_USER=lakecolony-staging ENV_FILE=/etc/lakecolony-staging.env
+    SERVICE=lakecolony-staging PORT=8001
+    ;;
+  *) usage ;;
+esac
+# Strict format: the SHA arrives from the SSH client and is passed to git.
+[[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Commit must be a full 40-character lowercase SHA." >&2; usage; }
+
+APP_DIR="$APP_ROOT/app"
+BACKUP_DIR="$APP_ROOT/backups"
+
+if [ "$(id -u)" -ne 0 ]; then
+  echo "lakecolony-deploy must run as root (use sudo)." >&2
+  exit 1
+fi
+if [ ! -r "$ENV_FILE" ]; then
+  echo "$ENV_FILE is missing; create it first (docs/deployment.md)." >&2
+  exit 1
+fi
+# The SSH login's cwd (/home/deploy) is not readable by the app user.
+cd /
+
+# Settings from the target's env file (root-readable).
+data_dir="$(set -a; . "$ENV_FILE"; echo "${DJANGO_DATA_DIR:?DJANGO_DATA_DIR must be set in $ENV_FILE}")"
+host="$(set -a; . "$ENV_FILE"; echo "${DJANGO_ALLOWED_HOSTS:-localhost}" | cut -d, -f1)"
+
+as_app() { sudo -u "$APP_USER" -H -- "$@"; }
+git_app() { as_app git -C "$APP_DIR" "$@"; }
+# Run a command in the app dir as the app user, with the target's environment loaded.
+run_app() {
+  as_app bash -c 'set -euo pipefail; set -a; . "$1"; set +a; cd "$2"; shift 2; "$@"' _ "$ENV_FILE" "$APP_DIR" "$@"
+}
+
+echo "==> Deploying $sha to $target"
+# Caddy (a different user) must be able to traverse to $data_dir/static; the files inside stay private.
+install -d -m 755 -o "$APP_USER" -g "$APP_USER" "$APP_ROOT" "$APP_DIR" "$data_dir"
+
+if [ ! -d "$APP_DIR/.git" ]; then
+  echo "==> Initializing git checkout in $APP_DIR"
+  git_app init --quiet
+  git_app remote add origin "$REPO_URL"
+fi
+# Only the repository's own branches: commits from forks' pull requests are never fetched or deployable.
+git_app fetch --quiet --prune origin '+refs/heads/*:refs/remotes/origin/*'
+
+if [ "$target" = production ]; then
+  git_app merge-base --is-ancestor "$sha" origin/main 2>/dev/null ||
+    { echo "Refusing: $sha is not on main. Production only deploys commits from main." >&2; exit 1; }
+else
+  [ -n "$(git_app branch -r --contains "$sha" 2>/dev/null)" ] ||
+    { echo "Refusing: $sha is not on any branch of $REPO_URL." >&2; exit 1; }
 fi
 
-echo "==> Syncing files"
-chmod 755 "$release"  # mktemp creates 0700; rsync -a would copy that mode onto $APP_DIR
-rsync -a --delete --exclude='/.venv' "$release"/ "$APP_DIR"/
-chown -R "$APP_USER:$APP_USER" "$APP_DIR"
+if [ -d "$BACKUP_DIR" ] && [ -f "$data_dir/db.sqlite3" ] && [ -f "$APP_DIR/deploy/backup.sh" ]; then
+  echo "==> Backing up"
+  as_app env DJANGO_DATA_DIR="$data_dir" BACKUP_DIR="$BACKUP_DIR" bash "$APP_DIR/deploy/backup.sh"
+fi
+
+echo "==> Checking out"
+git_app checkout --quiet --force --detach "$sha"
+# Remove files left over from older releases. Ignored paths (.venv, __pycache__) are kept.
+git_app clean -fdq
+
+if [ ! -x "$APP_DIR/.venv/bin/python" ]; then
+  echo "==> Creating virtualenv"
+  as_app python3 -m venv "$APP_DIR/.venv"
+fi
 
 echo "==> Installing dependencies"
 run_app .venv/bin/pip install --quiet -r requirements-prod.txt
@@ -59,18 +103,18 @@ echo "==> Migrating and collecting static files"
 run_app .venv/bin/python manage.py migrate --noinput
 run_app .venv/bin/python manage.py collectstatic --noinput
 run_app .venv/bin/python manage.py check --deploy || true  # warnings (e.g. HSTS) must not block a deploy
-
-# collectstatic skips files that have not changed, so static files written earlier with restrictive
-# permissions would stay unreadable by Caddy. Public assets only; never touch the rest of the data dir.
+chmod 600 "$data_dir/db.sqlite3"
+# collectstatic skips unchanged files, so files written by older releases with private modes would stay unreadable
+# by Caddy. Public assets only; never widen the rest of the data dir.
 chmod -R a+rX "$data_dir/static"
 
 echo "==> Restarting $SERVICE"
 systemctl restart "$SERVICE"
 
 echo "==> Health check"
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-  if curl -fsS -o /dev/null -H "Host: $host" -H "X-Forwarded-Proto: https" http://127.0.0.1:8000/; then
-    echo "Deploy OK ($host)"
+for _ in $(seq 1 15); do
+  if curl -fs -o /dev/null -H "Host: $host" -H "X-Forwarded-Proto: https" "http://127.0.0.1:$PORT/"; then
+    echo "Deployed $sha to $target (https://$host/)"
     exit 0
   fi
   sleep 1

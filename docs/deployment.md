@@ -117,6 +117,15 @@ Locally, `just backup` runs the same script against `var/` into `backups/`.
 
 ## 6. Updating the site
 
+Once section 7 is set up, merging to `main` deploys automatically. To deploy by hand, run the same script on the
+server with the full SHA of a commit on `main` (it backs up first if `/srv/lakecolony/backups` exists):
+
+```sh
+sudo lakecolony-deploy production <commit-sha>
+```
+
+Without the script, the manual steps are:
+
 ```sh
 cd /srv/lakecolony/app
 sudo -u lakecolony git pull
@@ -126,68 +135,135 @@ sudo -u lakecolony bash -c 'set -a; . /etc/lakecolony.env; set +a; \
 sudo systemctl restart lakecolony
 ```
 
-Run `deploy/backup.sh` before updates that include migrations. Section 7 automates all of this.
-
 ## 7. Automatic deploys (GitHub Actions)
 
-`.github/workflows/deploy.yml` deploys `main` to the server after the CI workflow passes (and can be run by hand from
-the Actions tab). It streams `git archive` of the commit over SSH to `deploy/deploy.sh` on the server, which
-syncs the files, installs dependencies, runs `migrate` and `collectstatic`, restarts the service, and health-checks
-the site. A backup is taken first if `/srv/lakecolony/backups` exists. The server needs no GitHub access, so this
-works for a private repository.
+`.github/workflows/deploy.yml` runs after the CI workflow passes:
 
-The workflow's SSH key can run exactly one thing on the server: the deploy script.
+| Trigger | Deploys to |
+| --- | --- |
+| Push to `main` (including merging a pull request) | **production**: `/srv/lakecolony`, `lakecolony.service`, port 8000 |
+| Pull request from a branch of this repository | **staging**: `/srv/lakecolony-staging`, `lakecolony-staging.service`, port 8001 |
+| "Run workflow" on the Actions tab | the target you pick |
 
-**One-time server setup (as root):**
+Pull requests from forks never deploy. Staging is one shared site: the most recently updated pull request wins.
+
+How it works: the workflow sends only a commit SHA over SSH. On the server, `deploy/deploy.sh` (installed as
+`/usr/local/bin/lakecolony-deploy`) fetches the repository's branches from GitHub, refuses commits that are not on
+`main` (production) or not on one of this repository's branches (staging), backs up if a backups directory exists,
+checks the commit out, installs dependencies, runs `migrate` and `collectstatic`, restarts the service and
+health-checks the site. Each target has its own SSH key, and each key can only run the deploy script for its own
+target, so the staging key can never deploy to production. Staging runs as its own user, which cannot read the
+production database, documents or env file.
+
+The first deploy turns an existing app directory into a git checkout if it is not one already (for example, if it
+was copied rather than cloned) and creates the virtualenv if it is missing.
+
+### 7.1 Deploy script and `deploy` user (on the server, as root)
 
 ```sh
-apt install -y rsync
-adduser --disabled-password --gecos "" deploy
-# Install the script root-owned so a release cannot rewrite the code that runs as root.
-install -m 755 -o root -g root /srv/lakecolony/app/deploy/deploy.sh /usr/local/bin/lakecolony-deploy
+apt install -y git curl
+adduser --disabled-password --comment "" deploy
 echo 'deploy ALL=(root) NOPASSWD: /usr/local/bin/lakecolony-deploy' > /etc/sudoers.d/lakecolony-deploy
 chmod 440 /etc/sudoers.d/lakecolony-deploy && visudo -cf /etc/sudoers.d/lakecolony-deploy
 ```
 
-If the script is not on the server yet (the checkout predates it), copy it from your machine instead:
-`scp deploy/deploy.sh root@<host>:/usr/local/bin/lakecolony-deploy && ssh root@<host> 'chown root:root /usr/local/bin/lakecolony-deploy && chmod 755 /usr/local/bin/lakecolony-deploy'`.
-Re-run the install whenever `deploy/deploy.sh` itself changes; deploys do not update it.
+`visudo` must print `parsed OK`; if it does not, delete the file before doing anything else.
 
-**Create a deploy key (on your own machine, no passphrase because CI uses it unattended).** Keep it outside the
-repository so it cannot be committed:
+Install the script root-owned, so no commit can change the code that runs as root. From your machine, in the
+repository:
 
 ```sh
-ssh-keygen -t ed25519 -N "" -C "lakecolony-deploy" -f ~/.ssh/lakecolony-deploy
+scp deploy/deploy.sh root@<host>:/usr/local/bin/lakecolony-deploy
+ssh root@<host> 'chown root:root /usr/local/bin/lakecolony-deploy && chmod 755 /usr/local/bin/lakecolony-deploy'
 ```
 
-Authorize the public key on the server, locked to the deploy command (run from your machine):
+Repeat these two commands whenever `deploy/deploy.sh` changes; deploys never update the installed copy.
+
+### 7.2 Staging site (on the server, as root; skip if you don't want pull request previews)
+
+Pick a hostname for staging. With sslip.io, `staging.<ip-with-dashes>.sslip.io` resolves to the same server.
 
 ```sh
-printf 'command="sudo /usr/local/bin/lakecolony-deploy",restrict %s\n' "$(cat ~/.ssh/lakecolony-deploy.pub)" | \
-  ssh root@<host> 'install -d -m 700 -o deploy -g deploy /home/deploy/.ssh && cat > /home/deploy/.ssh/authorized_keys && chown deploy:deploy /home/deploy/.ssh/authorized_keys && chmod 600 /home/deploy/.ssh/authorized_keys'
+adduser --system --group --home /srv/lakecolony-staging lakecolony-staging
+chmod 755 /srv/lakecolony-staging
+cp /srv/lakecolony/app/deploy/lakecolony-staging.env.example /etc/lakecolony-staging.env
+KEY=$(python3 -c "import secrets; print(secrets.token_urlsafe(64))")
+sed -i "s|^DJANGO_SECRET_KEY=.*|DJANGO_SECRET_KEY=$KEY|; s|^DJANGO_ALLOWED_HOSTS=.*|DJANGO_ALLOWED_HOSTS=<staging-host>|" /etc/lakecolony-staging.env
+unset KEY
+chown root:lakecolony-staging /etc/lakecolony-staging.env && chmod 640 /etc/lakecolony-staging.env
+cp /srv/lakecolony/app/deploy/lakecolony-staging.service /etc/systemd/system/
+systemctl daemon-reload && systemctl enable lakecolony-staging
 ```
 
-Test it with a real deploy of your local checkout before involving GitHub:
+Add the staging block from `deploy/Caddyfile` to `/etc/caddy/Caddyfile` with your staging hostname, then
+`systemctl reload caddy`. The service starts on the first staging deploy. After that, create a staging admin:
 
 ```sh
-git archive HEAD | ssh -i ~/.ssh/lakecolony-deploy -o IdentitiesOnly=yes deploy@<host>
+cd /srv/lakecolony-staging/app && sudo -u lakecolony-staging bash -c \
+  'set -a; . /etc/lakecolony-staging.env; set +a; .venv/bin/python manage.py createsuperuser'
 ```
 
-**GitHub setup:** in the repository go to Settings → Environments, create an environment named `staging`
-(optionally require a reviewer to approve deploys), and add these environment secrets:
+Staging keeps its own database between pull requests. If a branch's migrations leave it unusable for another branch,
+reset it: `systemctl stop lakecolony-staging && rm /srv/lakecolony-staging/var/db.sqlite3`, redeploy, and create
+the admin again.
 
-| Secret | Value |
-| --- | --- |
-| `DEPLOY_HOST` | Server hostname or IP |
-| `DEPLOY_USER` | `deploy` |
-| `DEPLOY_SSH_KEY` | Contents of the private key file `lakecolony-deploy` |
-| `DEPLOY_KNOWN_HOSTS` | Output of `ssh-keyscan -t ed25519 <host>` (verify the fingerprint against the server first) |
+### 7.3 Deploy keys (on your machine)
 
-`DEPLOY_HOST` must be written exactly as in `DEPLOY_KNOWN_HOSTS` (both the IP, or both the hostname), or SSH rejects the host key.
+One key per target, kept outside the repository. No passphrase, because CI uses them unattended:
 
-The first automated deploy removes `/srv/lakecolony/app/.git` if there is one (the app folder is replaced by the release), so the `git pull` flow in section 6 no longer applies afterwards; deploy through the workflow instead.
+```sh
+ssh-keygen -t ed25519 -N "" -C "lakecolony-deploy-production" -f ~/.ssh/lakecolony-deploy-production
+ssh-keygen -t ed25519 -N "" -C "lakecolony-deploy-staging" -f ~/.ssh/lakecolony-deploy-staging
+```
 
-Then delete the local private key file. Use a different environment, key and secrets for each server.
+Authorize both on the server. Each line's forced command fixes the target and passes only the SHA the client sends:
+
+```sh
+{
+  printf 'command="sudo /usr/local/bin/lakecolony-deploy production \\"$SSH_ORIGINAL_COMMAND\\"",restrict %s\n' "$(cat ~/.ssh/lakecolony-deploy-production.pub)"
+  printf 'command="sudo /usr/local/bin/lakecolony-deploy staging \\"$SSH_ORIGINAL_COMMAND\\"",restrict %s\n' "$(cat ~/.ssh/lakecolony-deploy-staging.pub)"
+} | ssh root@<host> 'install -d -m 700 -o deploy -g deploy /home/deploy/.ssh && cat > /home/deploy/.ssh/authorized_keys && chown deploy:deploy /home/deploy/.ssh/authorized_keys && chmod 600 /home/deploy/.ssh/authorized_keys'
+```
+
+Test a production deploy of the current `main` before involving GitHub:
+
+```sh
+git fetch origin
+ssh -i ~/.ssh/lakecolony-deploy-production -o IdentitiesOnly=yes deploy@<host> "$(git rev-parse origin/main)" </dev/null
+```
+
+It should end with `Deployed <sha> to production`. Test staging the same way with the staging key and the SHA of any
+pushed branch.
+
+### 7.4 GitHub environments and secrets (on your machine)
+
+Record the server's host key, and check the fingerprint matches the one SSH showed on your first login:
+
+```sh
+ssh-keyscan -t ed25519 <host> 2>/dev/null > /tmp/lakecolony_known_hosts && ssh-keygen -lf /tmp/lakecolony_known_hosts
+```
+
+Create the two environments and their secrets (`DEPLOY_HOST` must be written exactly as in the known-hosts entry,
+both the IP or both the hostname):
+
+```sh
+gh api -X PUT repos/<owner>/<repo>/environments/production --silent
+gh api -X PUT repos/<owner>/<repo>/environments/staging --silent
+for env in production staging; do
+  gh secret set DEPLOY_SSH_KEY --env "$env" < ~/.ssh/lakecolony-deploy-"$env"
+  gh secret set DEPLOY_KNOWN_HOSTS --env "$env" < /tmp/lakecolony_known_hosts
+  gh secret set DEPLOY_HOST --env "$env" --body "<host>"
+  gh secret set DEPLOY_USER --env "$env" --body deploy
+done
+rm /tmp/lakecolony_known_hosts
+```
+
+Optional but recommended, in Settings → Environments → production: under "Deployment branches and tags" choose
+"Selected branches and tags" and add `main`, so a manual run from another branch cannot use the production key. You
+can also add yourself as a required reviewer to approve each production deploy. Leave staging unrestricted: its
+deploys run from `main`'s copy of the workflow.
+
+The private keys in `~/.ssh` are now copies of the GitHub secrets; delete them or keep them for manual deploys.
 
 ## Not covered yet
 

@@ -1,50 +1,58 @@
 name: Deploy
 
-# Deploys to the VPS after CI passes on main. Server setup: docs/deployment.md, "Automatic deploys".
+# After CI passes: pushes to main deploy to production, and pull requests from this repository deploy to staging.
+# The workflow sends only the commit SHA over SSH; the server fetches that commit from GitHub itself.
+# Server and GitHub setup: docs/deployment.md, "Automatic deploys".
+#
+# This file always runs from main (workflow_run), so a pull request cannot change how it deploys.
+# Pull requests from forks never deploy.
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
-    branches: [main]
   workflow_dispatch:
-
-# Never run two deploys at once, and never cancel one half-way through.
-concurrency:
-  group: deploy
-  cancel-in-progress: false
+    inputs:
+      target:
+        description: Where to deploy
+        type: choice
+        options: [production, staging]
+        default: production
+      sha:
+        description: Full commit SHA (leave empty for the head of the branch selected above)
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   deploy:
-    # For workflow_run, only deploy when CI succeeded on a push to main (not a pull request).
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       ((github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main') ||
+        github.event.workflow_run.event == 'pull_request'))
     runs-on: ubuntu-latest
-    environment: staging
+    # Each target is a GitHub environment with its own secrets (and its own server key).
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.target || (github.event.workflow_run.event == 'push' && 'production' || 'staging') }}
+    # One deploy per target at a time; a newer one waits instead of interrupting a running deploy.
+    concurrency:
+      group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.target || (github.event.workflow_run.event == 'push' && 'production' || 'staging') }}
+      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-
-      - name: Configure SSH
+      - name: Deploy over SSH
         env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          SHA: ${{ inputs.sha || github.event.workflow_run.head_sha || github.sha }}
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-
-      - name: Upload release and deploy
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-        run: |
-          # The server key is restricted to run /usr/local/bin/lakecolony-deploy, which reads this tarball.
-          git archive --format=tar HEAD | ssh \
-            -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=15 \
-            "$DEPLOY_USER@$DEPLOY_HOST"
+          # The key's forced command on the server picks the target and runs: lakecolony-deploy <target> "$SHA"
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes -o ConnectTimeout=15 \
+            "$DEPLOY_USER@$DEPLOY_HOST" "$SHA" </dev/null

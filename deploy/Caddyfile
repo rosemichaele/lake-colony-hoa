@@ -14,3 +14,17 @@ example.org {
 		reverse_proxy 127.0.0.1:8000
 	}
 }
+
+# Staging (pull request previews), served by lakecolony-staging.service. Remove this block if you don't use staging.
+staging.example.org {
+	encode gzip
+
+	handle_path /static/* {
+		root * /srv/lakecolony-staging/var/static
+		file_server
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:8001
+	}
+}
