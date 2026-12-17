@@ -94,6 +94,55 @@ STORAGES = {
     },
 }
 
+# Error alerts: with DEBUG off, unhandled exceptions (500s) and other ERROR logs are emailed to DJANGO_ADMINS.
+# Comma-separated addresses; empty means no alert emails.
+ADMINS = [
+    (address.strip(), address.strip()) for address in os.environ.get("DJANGO_ADMINS", "").split(",") if address.strip()
+]
+SERVER_EMAIL = DEFAULT_FROM_EMAIL = os.environ.get("DJANGO_SERVER_EMAIL", "webmaster@localhost")
+EMAIL_SUBJECT_PREFIX = os.environ.get("DJANGO_EMAIL_SUBJECT_PREFIX", "[Lake Colony] ")
+if os.environ.get("DJANGO_EMAIL_HOST"):
+    EMAIL_HOST = os.environ["DJANGO_EMAIL_HOST"]
+    # "or": an empty DJANGO_EMAIL_PORT= line in the env file means the default, not a startup crash.
+    EMAIL_PORT = int(os.environ.get("DJANGO_EMAIL_PORT") or "587")
+    EMAIL_HOST_USER = os.environ.get("DJANGO_EMAIL_HOST_USER", "")
+    EMAIL_HOST_PASSWORD = os.environ.get("DJANGO_EMAIL_HOST_PASSWORD", "")
+    # Port 465 is implicit TLS; 587 and 2525 upgrade with STARTTLS.
+    EMAIL_USE_SSL = EMAIL_PORT == 465
+    EMAIL_USE_TLS = not EMAIL_USE_SSL
+# Error emails are sent during the failing request, so a slow mail server must not hang it.
+EMAIL_TIMEOUT = 10
+
+# Logs go to stdout/stderr, which systemd stores in the journal (journalctl -u lakecolony). journald adds timestamps.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "filters": {
+        "require_debug_false": {"()": "django.utils.log.RequireDebugFalse"},
+        "not_health_check": {
+            "()": "django.utils.log.CallbackFilter",
+            "callback": "ext://community.log_filters.not_health_check",
+        },
+    },
+    "formatters": {"plain": {"format": "{levelname} {name}: {message}", "style": "{"}},
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "plain"},
+        "mail_admins": {
+            "class": "django.utils.log.AdminEmailHandler",
+            "level": "ERROR",
+            "filters": ["require_debug_false", "not_health_check"],
+        },
+    },
+    "root": {"handlers": ["console", "mail_admins"], "level": os.environ.get("DJANGO_LOG_LEVEL", "INFO")},
+    "loggers": {
+        # Django's own loggers propagate to root; this replaces Django's default config, which only logs to the
+        # console when DEBUG is on and so hid production tracebacks.
+        "django": {"level": os.environ.get("DJANGO_LOG_LEVEL", "INFO")},
+        # Requests with a bad Host header are bot noise: log them, never email them.
+        "django.security.DisallowedHost": {"handlers": ["console"], "propagate": False},
+    },
+}
+
 if not DEBUG:
     # Behind a reverse proxy (Caddy) that terminates TLS, trust its X-Forwarded-Proto header.
     # Without this, SECURE_SSL_REDIRECT sees plain HTTP from the proxy and redirects forever.

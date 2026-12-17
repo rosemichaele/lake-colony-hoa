@@ -17,7 +17,7 @@ format:
 
 # Run Django test suite
 test:
-    DJANGO_DEBUG=1 {{python}} manage.py test
+    DJANGO_DEBUG=1 DJANGO_LOG_LEVEL=ERROR {{python}} manage.py test
 
 # Run all local validation checks
 check: lint test
