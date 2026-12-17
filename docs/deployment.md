@@ -23,6 +23,21 @@ sudo chmod 755 /srv/lakecolony /srv/lakecolony/var
 sudo ufw allow OpenSSH && sudo ufw allow 80 && sudo ufw allow 443 && sudo ufw enable
 ```
 
+**Lock down SSH.** Make sure SSH only accepts keys, so nobody can guess a password for `root` or any other account.
+Confirm you can log in with your key first, then (as root):
+
+```sh
+printf 'PermitRootLogin prohibit-password\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n' \
+  > /etc/ssh/sshd_config.d/10-lakecolony.conf
+sshd -t && systemctl reload ssh
+sshd -T | grep -E '^(permitrootlogin|passwordauthentication|kbdinteractiveauthentication) '
+```
+
+`sshd -T` should print `permitrootlogin without-password` (the same setting under its old name) and `no` for the
+other two. If a file in `/etc/ssh/sshd_config.d/` that sorts earlier sets them differently, the earlier one wins;
+fix or remove it. Keep your current session open until a second login with your key works. The recovery console
+(section 8.3) still works if you lock yourself out.
+
 If `caddy` is not in your distro's repositories, follow the install steps at <https://caddyserver.com/docs/install>.
 Point your domain's DNS `A` record at the server before step 4 so Caddy can get a certificate.
 
@@ -109,8 +124,27 @@ Add (nightly at 02:30):
 
 **Copy backups off the server.** A backup on the same disk does not survive losing the server. Options:
 
-- Install [rclone](https://rclone.org/), configure a remote (Backblaze B2, S3, Google Drive), and add `OFFSITE_REMOTE=remote:bucket` to the cron line.
+- Install [rclone](https://rclone.org/), configure a remote (Backblaze B2, S3, Google Drive), wrap it in an
+  encrypted remote, and add `OFFSITE_REMOTE=<encrypted-remote>:` to the cron line (details below).
 - Or enable your VPS provider's automatic whole-server snapshots as a second layer (DigitalOcean: section 8.3).
+
+**Encrypt off-site copies.** Backups hold every resident's password hash, their posts and the private documents, so
+the storage provider (or anyone who gets into that account) must not be able to read them. rclone's `crypt` remote
+encrypts file contents and names before upload. As the app user:
+
+```sh
+sudo -u lakecolony -H rclone config
+# 1. "n" (new remote) named b2 (or s3, gdrive...): the storage provider, using a bucket only for these backups.
+# 2. "n" again, named offsite, type "crypt", remote = b2:lakecolony-backups,
+#    filename_encryption = standard, and let rclone generate both passwords.
+```
+
+Then use `OFFSITE_REMOTE=offsite:` in the cron line. rclone keeps the passwords in
+`/srv/lakecolony/.config/rclone/rclone.conf`. **Store a copy of that file somewhere safe off the server** (for example
+in the board's password manager): without it the off-site backups cannot be decrypted, and losing the server is
+exactly when you will need them. To check, list and fetch a backup through the encrypted remote:
+`sudo -u lakecolony -H rclone ls offsite:` shows readable names, while `rclone ls b2:lakecolony-backups` shows scrambled
+ones.
 
 **Test a restore** at least once:
 
@@ -306,6 +340,7 @@ The private keys in `~/.ssh` are now copies of the GitHub secrets; delete them o
 | Deploy secrets | GitHub environments `production` and `staging` (section 7.4) |
 
 SSH in as `root` with your own key: `ssh root@162.243.104.142`. Deploys use the separate, restricted `deploy` user.
+SSH accepts keys only, never passwords (section 1, "Lock down SSH"); recheck with `sshd -T` after OS upgrades.
 
 ### 8.2 Server files that deploys do not update
 

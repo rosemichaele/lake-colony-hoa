@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Nightly backup of the SQLite database and private documents.
 # Usage: deploy/backup.sh [data_dir] [backup_dir]
-# Optional: set OFFSITE_REMOTE (an rclone remote, e.g. "b2:lakecolony-backups") to copy off the server.
+# Optional: set OFFSITE_REMOTE to an encrypted rclone remote (e.g. "offsite:", a crypt remote wrapping a bucket;
+# docs/deployment.md, section 5) to copy off the server. Backups hold password hashes and private documents.
 set -euo pipefail
 
 DATA_DIR="${1:-${DJANGO_DATA_DIR:-var}}"
