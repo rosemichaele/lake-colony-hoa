@@ -3,6 +3,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 from pathlib import Path
 
+from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.paginator import Paginator
 from django.db import transaction
@@ -14,7 +15,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
-from .forms import ReplyForm, TopicForm
+from .forms import ReplyForm, ResidentSignupForm, TopicForm
 from .models import Document, Event, HomePage, Topic
 
 HOMEPAGE_SLIDES = (
@@ -130,6 +131,18 @@ def community_calendar(request):
             "events": events,
         },
     )
+
+
+@never_cache
+def signup(request):
+    """Display and process the household-code signup form, signing the new resident in on success."""
+    if request.user.is_authenticated:
+        return redirect("resident_home")
+    form = ResidentSignupForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid() and (user := form.save()):
+        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        return redirect("resident_home")
+    return render(request, "community/signup.html", {"form": form})
 
 
 @never_cache

@@ -1,5 +1,7 @@
 import os
 import stat
+from io import StringIO
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -8,11 +10,13 @@ from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.storage import StaticFilesStorage
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Document, Event, HomePage, Reply, Topic
+from .forms import ResidentSignupForm
+from .models import MAX_ACCOUNTS_PER_PROPERTY, Document, Event, HomePage, Property, Reply, Resident, Topic
 from .storage import PrivateDocumentStorage
 
 
@@ -162,3 +166,178 @@ class ResidentPortalTests(TestCase):
         topic.save(update_fields=["is_hidden"])
         self.assertEqual(self.client.get(url).status_code, 404)
         self.assertNotContains(self.client.get(reverse("topics")), "Pool")
+
+
+class HouseholdSignupTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        """Create an active and an inactive property for signup tests."""
+        cls.home = Property.objects.create(house_number="12", street="Lake Colony Drive", signup_code="ABCD2345")
+        cls.inactive = Property.objects.create(
+            house_number="14", street="Lake Colony Drive", signup_code="WXYZ6789", is_active=False
+        )
+
+    def signup_data(self, **overrides):
+        """Return valid signup form data, with optional overrides."""
+        data = {
+            "house_number": " 12 ",
+            "street": "Lake Colony Drive",
+            "signup_code": "abcd-2345",
+            "role": "owner",
+            "first_name": "Pat",
+            "last_name": "Neighbor",
+            "username": "pat",
+            "password1": "a-long-test-password-1",
+            "password2": "a-long-test-password-1",
+        }
+        data.update(overrides)
+        return data
+
+    def test_matching_address_and_code_creates_linked_resident_and_signs_in(self):
+        response = self.client.post(reverse("signup"), self.signup_data())
+        self.assertRedirects(response, reverse("resident_home"))
+        resident = Resident.objects.get(user__username="pat")
+        self.assertEqual(resident.property, self.home)
+        self.assertEqual(resident.role, Resident.Role.OWNER)
+        self.assertContains(self.client.get(reverse("resident_home")), "12 Lake Colony Drive")
+
+    def test_wrong_code_unknown_or_inactive_address_give_the_same_error(self):
+        for overrides in (
+            {"signup_code": "ABCD2346"},
+            {"house_number": "99"},
+            {"house_number": "14", "signup_code": "WXYZ6789"},
+        ):
+            with self.subTest(**overrides):
+                response = self.client.post(reverse("signup"), self.signup_data(**overrides))
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "match our records")
+        self.assertFalse(get_user_model().objects.filter(username="pat").exists())
+
+    def test_street_choices_only_list_active_properties(self):
+        Property.objects.create(house_number="1", street="Retired Road", is_active=False)
+        response = self.client.get(reverse("signup"))
+        self.assertContains(response, "Lake Colony Drive")
+        self.assertNotContains(response, "Retired Road")
+        self.assertContains(self.client.get(reverse("login")), reverse("signup"))
+
+    def test_property_account_limit(self):
+        for index in range(MAX_ACCOUNTS_PER_PROPERTY):
+            user = get_user_model().objects.create_user(f"member{index}")
+            Resident.objects.create(user=user, property=self.home)
+        response = self.client.post(reverse("signup"), self.signup_data())
+        self.assertContains(response, "maximum number of accounts")
+
+    def test_save_rechecks_property_that_filled_or_closed_after_validation(self):
+        for change in ("fill", "deactivate"):
+            with self.subTest(change=change):
+                Resident.objects.filter(property=self.home).delete()
+                form = ResidentSignupForm(self.signup_data(username=f"late-{change}"))
+                self.assertTrue(form.is_valid())
+                if change == "fill":
+                    for index in range(MAX_ACCOUNTS_PER_PROPERTY):
+                        user = get_user_model().objects.create_user(f"racer{index}")
+                        Resident.objects.create(user=user, property=self.home)
+                else:
+                    Property.objects.filter(pk=self.home.pk).update(is_active=False)
+                self.assertIsNone(form.save())
+                self.assertTrue(form.non_field_errors())
+                self.assertFalse(get_user_model().objects.filter(username=f"late-{change}").exists())
+
+    def test_signed_in_users_are_redirected(self):
+        self.client.force_login(get_user_model().objects.create_user("existing"))
+        self.assertRedirects(self.client.get(reverse("signup")), reverse("resident_home"))
+
+    def test_generated_codes_are_normalized_and_formatted(self):
+        prop = Property.objects.create(house_number=" 3b ", street="  Shore   Lane ")
+        self.assertEqual((prop.house_number, prop.street), ("3B", "Shore Lane"))
+        self.assertRegex(prop.signup_code, r"^[A-Z2-9]{8}$")
+        self.assertEqual(prop.formatted_signup_code, f"{prop.signup_code[:4]}-{prop.signup_code[4:]}")
+
+
+class PropertyAdminTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        """Create an admin user and a property for admin tests."""
+        cls.admin = get_user_model().objects.create_superuser("board", password="test-admin-password")
+        cls.home = Property.objects.create(house_number="12", street="Lake Colony Drive", signup_code="ABCD2345")
+
+    def setUp(self):
+        """Sign in as the admin user."""
+        self.client.force_login(self.admin)
+
+    def run_action(self, action):
+        """Post a Property admin action for the test property and return the response."""
+        return self.client.post(
+            reverse("admin:community_property_changelist"),
+            {"action": action, "_selected_action": [self.home.pk]},
+        )
+
+    def test_print_letters_and_regenerate_codes(self):
+        response = self.run_action("print_signup_letters")
+        self.assertContains(response, "12 Lake Colony Drive")
+        self.assertContains(response, "ABCD-2345")
+        self.assertContains(response, "http://testserver/signup/")
+
+        self.run_action("regenerate_signup_codes")
+        self.home.refresh_from_db()
+        self.assertNotEqual(self.home.signup_code, "ABCD2345")
+
+    def test_regenerate_reports_properties_it_could_not_update(self):
+        Property.objects.create(house_number="14", street="Lake Colony Drive", signup_code="TAKEN234")
+        with patch("community.admin.generate_signup_code", return_value="TAKEN234"):
+            response = self.client.post(
+                reverse("admin:community_property_changelist"),
+                {"action": "regenerate_signup_codes", "_selected_action": [self.home.pk]},
+                follow=True,
+            )
+        self.assertContains(response, "Could not generate new codes for: 12 Lake Colony Drive")
+        self.assertNotContains(response, "Generated new signup codes")
+        self.home.refresh_from_db()
+        self.assertEqual(self.home.signup_code, "ABCD2345")
+
+    def test_properties_without_parcel_ids_can_be_added_in_admin(self):
+        for number in ("20", "22"):
+            response = self.client.post(
+                reverse("admin:community_property_add"),
+                {
+                    "house_number": number,
+                    "street": "Colony Cir",
+                    "lot": "",
+                    "parcel_id": "  ",
+                    "is_active": "on",
+                    "notes": "",
+                    "residents-TOTAL_FORMS": "0",
+                    "residents-INITIAL_FORMS": "0",
+                },
+            )
+            self.assertEqual(response.status_code, 302, response.content[:2000])
+        self.assertEqual(Property.objects.filter(street="Colony Cir", parcel_id__isnull=True).count(), 2)
+
+    def test_admin_pages_render(self):
+        Resident.objects.create(user=self.admin, property=self.home)
+        for url in (
+            reverse("admin:community_property_changelist"),
+            reverse("admin:community_property_change", args=[self.home.pk]),
+            reverse("admin:auth_user_changelist"),
+            reverse("admin:auth_user_change", args=[self.admin.pk]),
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 200)
+
+
+class ImportPropertiesCommandTests(TestCase):
+    def test_imports_new_addresses_and_fills_missing_parcel_ids(self):
+        Property.objects.create(house_number="12", street="Lake Colony Drive")
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "homes.csv"
+            path.write_text(
+                "house_number,street,lot,parcel_id,notes\n"
+                "12,lake colony drive,,16-0001-0-001-0,\n"
+                "14 ,Lake Colony Drive,7,16-0001-0-002-0,Vacant lot\n"
+            )
+            output = StringIO()
+            call_command("import_properties", str(path), stdout=output)
+        self.assertIn("Created 1 properties; skipped 1", output.getvalue())
+        self.assertEqual(Property.objects.get(house_number="12").parcel_id, "16-0001-0-001-0")
+        self.assertEqual(Property.objects.get(house_number="14").lot, "7")
+        self.assertEqual(Property.objects.get(house_number="14").notes, "Vacant lot")

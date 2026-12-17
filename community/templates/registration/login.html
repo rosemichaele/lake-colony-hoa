@@ -10,7 +10,8 @@
       <input type="hidden" name="next" value="{{ next }}">
       <button type="submit" class="button">Sign in</button>
     </form>
-    <p>Need an account or a password reset? <a href="{% url 'home' %}#contact">Contact the HOA</a>.</p>
+    <p>New resident? <a href="{% url 'signup' %}">Create an account</a> with the household code the HOA mailed to your address.</p>
+    <p>Forgot your password or lost your code? <a href="{% url 'home' %}#contact">Contact the HOA</a>.</p>
   </div>
 </div>
 {% endblock %}

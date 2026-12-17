@@ -15,6 +15,7 @@ urlpatterns = [
     path("hoa-documents.html", RedirectView.as_view(pattern_name="documents", permanent=True)),
     path("apps/member/login", RedirectView.as_view(pattern_name="login")),
     path("login/", auth_views.LoginView.as_view(), name="login"),
+    path("signup/", views.signup, name="signup"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path(
         "account/password/",
