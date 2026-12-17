@@ -123,6 +123,14 @@ sudo systemctl start lakecolony
 
 Locally, `just backup` runs the same script against `var/` into `backups/`.
 
+Deleting a document, or replacing its file, in the admin also deletes the old file from `private-documents/`.
+Documents deleted before that was automatic left their files behind; list them, then remove them, with:
+
+```sh
+cd /srv/lakecolony/app && sudo -u lakecolony bash -c 'set -a; . /etc/lakecolony.env; set +a; \
+  .venv/bin/python manage.py delete_orphaned_documents'          # add --delete to remove them
+```
+
 ## 6. Updating the site
 
 Once section 7 is set up, merging to `main` deploys automatically. To deploy by hand, run the same script on the
