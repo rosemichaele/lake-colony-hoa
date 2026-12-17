@@ -1,0 +1,32 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Home</a> &rsaquo;
+  <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a> &rsaquo;
+  <a href="{% url 'admin:community_property_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a> &rsaquo;
+  Move out
+</div>
+{% endblock %}
+{% block content %}
+<p>Use this when a home has new occupants. For each property below, the current residents are marked moved out, their accounts are deactivated so they can no longer sign in, and a new household code is issued. Their discussion posts stay. You'll then see the new signup letter to print. <a href="{% url 'admin:community_property_guide' %}#a-home-is-sold-or-has-new-tenants">More about moving out</a>.</p>
+<h2>Properties</h2>
+<ul>{% for property in properties %}<li>{{ property }}</li>{% endfor %}</ul>
+<h2>Accounts that will be deactivated</h2>
+{% if residents %}
+<ul>
+  {% for resident in residents %}
+  <li>{{ resident.user.get_full_name|default:resident.user.get_username }} ({{ resident.user.get_username }}), {{ resident.property }}{% if resident.user.is_staff or resident.user.is_superuser %} — staff account: will be marked moved out but left active{% endif %}</li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>None. These properties have no current residents.</p>
+{% endif %}
+<form method="post">
+  {% csrf_token %}
+  {% for property in properties %}<input type="hidden" name="{{ action_checkbox_name }}" value="{{ property.pk }}">{% endfor %}
+  <input type="hidden" name="action" value="move_out">
+  <input type="hidden" name="confirm" value="yes">
+  <input type="submit" value="Yes, move them out">
+  <a href="{% url 'admin:community_property_changelist' %}" class="button cancel-link">No, take me back</a>
+</form>
+{% endblock %}

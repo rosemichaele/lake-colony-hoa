@@ -227,6 +227,13 @@ class HouseholdSignupTests(TestCase):
         response = self.client.post(reverse("signup"), self.signup_data())
         self.assertContains(response, "maximum number of accounts")
 
+    def test_moved_out_and_deactivated_accounts_do_not_count_toward_the_limit(self):
+        for index in range(MAX_ACCOUNTS_PER_PROPERTY):
+            user = get_user_model().objects.create_user(f"former{index}", is_active=index % 2 == 0)
+            Resident.objects.create(user=user, property=self.home, moved_out_at=timezone.now() if index % 2 else None)
+        Resident.objects.filter(user__is_active=True).update(moved_out_at=timezone.now())
+        self.assertRedirects(self.client.post(reverse("signup"), self.signup_data()), reverse("resident_home"))
+
     def test_save_rechecks_property_that_filled_or_closed_after_validation(self):
         for change in ("fill", "deactivate"):
             with self.subTest(change=change):
@@ -282,6 +289,34 @@ class PropertyAdminTests(TestCase):
         self.home.refresh_from_db()
         self.assertNotEqual(self.home.signup_code, "ABCD2345")
 
+    def test_move_out_confirms_then_retires_residents_and_issues_new_code(self):
+        leaving = get_user_model().objects.create_user("leaving", first_name="Lee", last_name="Ving")
+        Resident.objects.create(user=leaving, property=self.home)
+        Resident.objects.create(user=self.admin, property=self.home)
+
+        response = self.run_action("move_out")
+        self.assertContains(response, "Accounts that will be deactivated")
+        self.assertContains(response, "Lee Ving (leaving)")
+        self.assertContains(response, "staff account")
+        leaving.refresh_from_db()
+        self.assertTrue(leaving.is_active)
+        self.assertEqual(Resident.objects.current().filter(property=self.home).count(), 2)
+
+        response = self.client.post(
+            reverse("admin:community_property_changelist"),
+            {"action": "move_out", "_selected_action": [self.home.pk], "confirm": "yes"},
+        )
+        self.assertContains(response, "Moved out 1 household: deactivated 1 account and issued new codes.")
+        self.assertContains(response, "left active: board")
+        leaving.refresh_from_db()
+        self.admin.refresh_from_db()
+        self.home.refresh_from_db()
+        self.assertFalse(leaving.is_active)
+        self.assertTrue(self.admin.is_active)
+        self.assertFalse(Resident.objects.filter(property=self.home, moved_out_at__isnull=True).exists())
+        self.assertNotEqual(self.home.signup_code, "ABCD2345")
+        self.assertContains(response, self.home.formatted_signup_code)
+
     def test_regenerate_reports_properties_it_could_not_update(self):
         Property.objects.create(house_number="14", street="Lake Colony Drive", signup_code="TAKEN234")
         with patch("community.admin.generate_signup_code", return_value="TAKEN234"):
@@ -312,6 +347,21 @@ class PropertyAdminTests(TestCase):
             )
             self.assertEqual(response.status_code, 302, response.content[:2000])
         self.assertEqual(Property.objects.filter(street="Colony Cir", parcel_id__isnull=True).count(), 2)
+
+    def test_guide_is_rendered_from_the_docs_and_linked_from_admin_pages(self):
+        guide_url = reverse("admin:community_property_guide")
+        response = self.client.get(guide_url)
+        self.assertContains(response, '<h3 id="a-home-is-sold-or-has-new-tenants">')
+        self.assertContains(response, "<table>")
+        for url in (
+            reverse("admin:community_property_changelist"),
+            reverse("admin:community_property_change", args=[self.home.pk]),
+            reverse("admin:auth_user_changelist"),
+        ):
+            with self.subTest(url=url):
+                self.assertContains(self.client.get(url), f'href="{guide_url}"')
+        self.client.logout()
+        self.assertRedirects(self.client.get(guide_url), f"{reverse('admin:login')}?next={guide_url}")
 
     def test_admin_pages_render(self):
         Resident.objects.create(user=self.admin, property=self.home)

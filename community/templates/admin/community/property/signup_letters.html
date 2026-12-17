@@ -14,6 +14,7 @@
 </head>
 <body>
   <div class="toolbar">
+    {% for notice in notices %}<p>{{ notice }}</p>{% endfor %}
     {{ properties|length }} letter{{ properties|length|pluralize }}.
     <button type="button" onclick="window.print()">Print</button>
     <a href="{% url 'admin:community_property_changelist' %}">Back to properties</a>

@@ -87,7 +87,7 @@ class ResidentSignupForm(UserCreationForm):
         # Compare in constant time and give one message either way, so the form does not reveal which addresses exist.
         if prop is None or not constant_time_compare(prop.signup_code, normalize_signup_code(code)):
             raise forms.ValidationError(self.ADDRESS_MISMATCH, code="address_mismatch")
-        if prop.residents.count() >= MAX_ACCOUNTS_PER_PROPERTY:
+        if prop.residents.current().count() >= MAX_ACCOUNTS_PER_PROPERTY:
             raise forms.ValidationError(self.PROPERTY_FULL, code="property_full")
         self.property = prop
         return cleaned_data
@@ -109,7 +109,7 @@ class ResidentSignupForm(UserCreationForm):
             if prop is None:
                 self.add_error(None, forms.ValidationError(self.ADDRESS_MISMATCH, code="address_mismatch"))
                 return None
-            if prop.residents.count() >= MAX_ACCOUNTS_PER_PROPERTY:
+            if prop.residents.current().count() >= MAX_ACCOUNTS_PER_PROPERTY:
                 self.add_error(None, forms.ValidationError(self.PROPERTY_FULL, code="property_full"))
                 return None
             user = super().save()

@@ -79,6 +79,12 @@ class Property(models.Model):
         return f"{self.signup_code[:half]}-{self.signup_code[half:]}"
 
 
+class ResidentQuerySet(models.QuerySet):
+    def current(self):
+        """Return residents who still live at their property and whose accounts are active."""
+        return self.filter(moved_out_at__isnull=True, user__is_active=True)
+
+
 class Resident(models.Model):
     class Role(models.TextChoices):
         OWNER = "owner", "Owner"
@@ -89,6 +95,11 @@ class Resident(models.Model):
     property = models.ForeignKey(Property, on_delete=models.PROTECT, related_name="residents")
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.OWNER)
     created_at = models.DateTimeField(auto_now_add=True)
+    moved_out_at = models.DateTimeField(
+        "moved out", null=True, blank=True, help_text="Set when the household leaves; clear it to restore the link."
+    )
+
+    objects = ResidentQuerySet.as_manager()
 
     class Meta:
         ordering = ["property", "user__last_name", "user__first_name"]
