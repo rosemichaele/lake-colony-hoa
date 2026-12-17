@@ -153,19 +153,24 @@ If the script is not on the server yet (the checkout predates it), copy it from 
 `scp deploy/deploy.sh root@<host>:/usr/local/bin/lakecolony-deploy && ssh root@<host> 'chown root:root /usr/local/bin/lakecolony-deploy && chmod 755 /usr/local/bin/lakecolony-deploy'`.
 Re-run the install whenever `deploy/deploy.sh` itself changes; deploys do not update it.
 
-**Create a deploy key (on your own machine, no passphrase because CI uses it unattended):**
+**Create a deploy key (on your own machine, no passphrase because CI uses it unattended).** Keep it outside the
+repository so it cannot be committed:
 
 ```sh
-ssh-keygen -t ed25519 -N "" -C "lakecolony-deploy" -f ./lakecolony-deploy
+ssh-keygen -t ed25519 -N "" -C "lakecolony-deploy" -f ~/.ssh/lakecolony-deploy
 ```
 
-Authorize the public key on the server, locked to the deploy command:
+Authorize the public key on the server, locked to the deploy command (run from your machine):
 
 ```sh
-install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
-echo 'command="sudo /usr/local/bin/lakecolony-deploy",restrict <contents of lakecolony-deploy.pub>' \
-  > /home/deploy/.ssh/authorized_keys
-chown deploy:deploy /home/deploy/.ssh/authorized_keys && chmod 600 /home/deploy/.ssh/authorized_keys
+printf 'command="sudo /usr/local/bin/lakecolony-deploy",restrict %s\n' "$(cat ~/.ssh/lakecolony-deploy.pub)" | \
+  ssh root@<host> 'install -d -m 700 -o deploy -g deploy /home/deploy/.ssh && cat > /home/deploy/.ssh/authorized_keys && chown deploy:deploy /home/deploy/.ssh/authorized_keys && chmod 600 /home/deploy/.ssh/authorized_keys'
+```
+
+Test it with a real deploy of your local checkout before involving GitHub:
+
+```sh
+git archive HEAD | ssh -i ~/.ssh/lakecolony-deploy -o IdentitiesOnly=yes deploy@<host>
 ```
 
 **GitHub setup:** in the repository go to Settings → Environments, create an environment named `staging`
@@ -177,6 +182,8 @@ chown deploy:deploy /home/deploy/.ssh/authorized_keys && chmod 600 /home/deploy/
 | `DEPLOY_USER` | `deploy` |
 | `DEPLOY_SSH_KEY` | Contents of the private key file `lakecolony-deploy` |
 | `DEPLOY_KNOWN_HOSTS` | Output of `ssh-keyscan -t ed25519 <host>` (verify the fingerprint against the server first) |
+
+`DEPLOY_HOST` must be written exactly as in `DEPLOY_KNOWN_HOSTS` (both the IP, or both the hostname), or SSH rejects the host key.
 
 The first automated deploy removes `/srv/lakecolony/app/.git` if there is one (the app folder is replaced by the release), so the `git pull` flow in section 6 no longer applies afterwards; deploy through the workflow instead.
 

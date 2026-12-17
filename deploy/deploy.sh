@@ -20,6 +20,9 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
+# Start somewhere every user can read: the SSH login's cwd (/home/deploy) is not readable by the app user.
+cd /
+
 release="$(mktemp -d)"
 trap 'rm -rf "$release"' EXIT
 
