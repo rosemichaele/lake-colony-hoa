@@ -139,12 +139,48 @@ sudo -u lakecolony -H rclone config
 #    filename_encryption = standard, and let rclone generate both passwords.
 ```
 
-Then use `OFFSITE_REMOTE=offsite:` in the cron line. rclone keeps the passwords in
-`/srv/lakecolony/.config/rclone/rclone.conf`. **Store a copy of that file somewhere safe off the server** (for example
-in the board's password manager): without it the off-site backups cannot be decrypted, and losing the server is
-exactly when you will need them. To check, list and fetch a backup through the encrypted remote:
-`sudo -u lakecolony -H rclone ls offsite:` shows readable names, while `rclone ls b2:lakecolony-backups` shows scrambled
-ones.
+Then use `OFFSITE_REMOTE=offsite:` in the cron line.
+
+> **⚠️ Store `rclone.conf` securely, off the server, before relying on these backups.**
+> rclone keeps the encryption passwords in `/srv/lakecolony/.config/rclone/rclone.conf`. That file is the **only**
+> way to decrypt the off-site backups: there is no reset or recovery. If the server is lost and no other copy of it
+> exists, every off-site backup is unreadable, and losing the server is exactly when you will need them.
+>
+> - Save a copy in a place only board administrators can open, such as the board's password manager (as an
+>   attachment or a secure note). Keep it out of the repository, email, shared drives and chat.
+> - Treat it like a password: it also holds the storage account's credentials, so anyone with the file can read
+>   every backup (password hashes, posts, private documents) and delete them.
+> - Make sure at least two board members can get to it, and update the saved copy whenever you change the remote.
+> - If it ever leaks, create a new crypt remote with new passwords and a new bucket, rotate the storage account's keys,
+>   and delete the old backups.
+
+To check the encryption, compare `sudo -u lakecolony -H rclone ls offsite:` (readable names) with
+`sudo -u lakecolony -H rclone ls b2:lakecolony-backups` (scrambled names).
+
+**Restore from an off-site backup.** The `offsite:` remote decrypts as it downloads; there is no separate decrypt
+step. On the server:
+
+```sh
+sudo -u lakecolony -H rclone lsd offsite:                                    # backup folders, by timestamp
+sudo -u lakecolony -H rclone copy offsite:<stamp> /srv/lakecolony/backups/<stamp>
+```
+
+Then follow the restore steps below with that `<stamp>`.
+
+If the server itself is gone, restore from any machine with the saved `rclone.conf`:
+
+```sh
+# Install rclone (https://rclone.org/install/), then put the saved copy where rclone looks for it:
+mkdir -p ~/.config/rclone && cp /path/to/saved/rclone.conf ~/.config/rclone/rclone.conf && chmod 600 ~/.config/rclone/rclone.conf
+rclone lsd offsite:
+rclone copy offsite:<stamp> ./restore/<stamp>       # db.sqlite3 and private-documents.tar.gz, decrypted
+```
+
+Copy `./restore/<stamp>` to `/srv/lakecolony/backups/<stamp>` on the new server once it is set up (sections 1 to 4),
+follow the restore steps below, and then delete the local copy: it is unencrypted.
+
+**Prove the saved copy works** once, right after setting this up and again whenever it changes: run the commands above
+on a machine other than the server using only the saved `rclone.conf`, and check that a backup downloads and opens.
 
 **Test a restore** at least once:
 
