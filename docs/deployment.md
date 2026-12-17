@@ -326,8 +326,8 @@ Also managed by hand: `/etc/sudoers.d/lakecolony-deploy` and `/home/deploy/.ssh/
   complement, not replace, the nightly SQLite backups in section 5, which are consistent and more frequent.
 - **Firewall.** `ufw` on the droplet allows only SSH, 80 and 443. A DigitalOcean Cloud Firewall is optional; if you
   add one, allow the same three ports or Caddy cannot renew certificates.
-- **Monitoring.** DigitalOcean's metrics agent is preinstalled. Set up its resource alerts and an uptime check as
-  described in section 9.
+- **Monitoring.** DigitalOcean's metrics agent is preinstalled. Its graphs, uptime checks and alerts are under
+  **Insights** in the control panel (formerly **Monitoring**); set them up as described in section 9.3.
 - **OS updates.** DigitalOcean's Ubuntu image has `unattended-upgrades` enabled, so security updates install
   automatically. Kernel updates need a reboot: if `/var/run/reboot-required` exists, run `reboot` at a quiet time.
   Both sites come back on their own (the services are enabled).
@@ -419,11 +419,19 @@ Sending waits at most 10 seconds (`EMAIL_TIMEOUT`), so a mail outage slows faili
 `/healthz/` answers `200 ok` when the app is running and can query its database, and `503` otherwise. The deploy
 script checks it after every restart. To be alerted when the site goes down between deploys:
 
-1. In DigitalOcean, open **Monitoring → Uptime → Create Uptime Check**. Type HTTPS, URL
-   `https://new.lakecolonyhoa.com/healthz/` (the production host from section 8.1), a few regions.
-2. Add alerts for **Down**, **SSL certificate expires soon** and, optionally, **Latency**, sent to your email or Slack.
-3. Under **Monitoring → Resource Alerts**, add droplet alerts for **disk utilization above 80%** and **memory above
-   90%**. A full disk takes the SQLite database, the journal and the backups down together.
+1. In the DigitalOcean control panel, open **Insights → Uptime** and click **Create Uptime Check** (**Create a new
+   Uptime Check** if it is your first). Type HTTPS (also tracks certificate expiry), URL
+   `https://new.lakecolonyhoa.com/healthz/` (the production host from section 8.1), default regions.
+2. On the new check's page, click **Create Uptime Alert** and add **Downtime** and **SSL Cert Expire** alerts (and,
+   optionally, **Latency**), sent to your email or Slack.
+3. Open **Droplets → `lakecolony-test` → Insights → Create Resource Alert** and add alerts for **disk utilization
+   above 80%** and **memory utilization above 90%** over 5 or 10 minutes. A full disk takes the SQLite database, the
+   journal and the backups down together. Accounts with the newer **Alerts → Alert Rules → Create rule** page can
+   create the same two rules there.
+
+DigitalOcean renames these pages from time to time; if the menus differ, see its
+[Uptime](https://docs.digitalocean.com/products/uptime/how-to/create-checks/) and
+[resource alert](https://docs.digitalocean.com/products/monitoring/how-to/manage-resource-alerts/) docs.
 
 An outside check also catches what the app cannot report itself: Caddy, DNS, certificates or the droplet being down.
 Any other uptime service (UptimeRobot, Better Stack) works the same way with the same URL. Update the URL when
