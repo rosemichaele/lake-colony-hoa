@@ -17,7 +17,7 @@
       </div>
     </div>
     <div class="hero-photo">
-      <div class="hero-carousel" data-carousel role="region" aria-roledescription="carousel" aria-label="Lake Colony neighborhood photos">
+      <div class="hero-carousel" data-carousel role="region" aria-roledescription="carousel" aria-label="Lake Colony neighborhood photos" tabindex="0">
         <div class="carousel-track">
           {% for slide in slides %}
             <figure class="carousel-slide{% if forloop.first %} is-active{% endif %}" data-carousel-slide aria-hidden="{% if forloop.first %}false{% else %}true{% endif %}">
@@ -25,13 +25,19 @@
             </figure>
           {% endfor %}
         </div>
+        <p class="visually-hidden" data-carousel-status aria-live="polite" aria-atomic="true"></p>
         <button class="carousel-arrow carousel-arrow-prev" type="button" data-carousel-prev aria-label="Previous photo">
-          <span aria-hidden="true">‹</span>
+          {% include "community/icons/chevron-left.svg" %}
         </button>
         <button class="carousel-arrow carousel-arrow-next" type="button" data-carousel-next aria-label="Next photo">
-          <span aria-hidden="true">›</span>
+          {% include "community/icons/chevron-right.svg" %}
         </button>
-        <div class="carousel-dots" role="group" aria-label="Choose a neighborhood photo">
+        <div class="carousel-controls">
+          <button class="carousel-toggle" type="button" data-carousel-toggle aria-label="Pause slideshow">
+            <span class="carousel-toggle-pause">{% include "community/icons/pause.svg" %}</span>
+            <span class="carousel-toggle-play">{% include "community/icons/play.svg" %}</span>
+          </button>
+          <div class="carousel-dots" role="group" aria-label="Choose a neighborhood photo">
           {% for slide in slides %}
             <button
               class="carousel-dot{% if forloop.first %} is-active{% endif %}"
@@ -41,6 +47,7 @@
               aria-current="{% if forloop.first %}true{% else %}false{% endif %}"
             ></button>
           {% endfor %}
+          </div>
         </div>
       </div>
     </div>

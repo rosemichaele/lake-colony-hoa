@@ -60,6 +60,17 @@ class PublicSiteTests(TestCase):
         self.assertContains(response, "community/carousel/entrance-sign.png")
         self.assertContains(response, "data-lightbox-trigger")
         self.assertContains(response, "data-lightbox")
+        self.assertContains(response, 'aria-label="Close slideshow"')
+        self.assertNotContains(response, "×")
+
+    def test_homepage_carousel_is_pausable_and_keyboard_reachable(self):
+        """Verify the auto-advancing carousel exposes a pause control, slide announcer, and focusable region."""
+        response = self.client.get(reverse("home"))
+        self.assertContains(response, "data-carousel-toggle")
+        self.assertContains(response, 'aria-label="Pause slideshow"')
+        self.assertContains(response, 'data-carousel-status aria-live="polite" aria-atomic="true"')
+        self.assertContains(response, 'aria-label="Lake Colony neighborhood photos" tabindex="0"')
+        self.assertContains(response, '<svg class="icon" aria-hidden="true" focusable="false"', count=4)
 
 
 def _raise_error(request):
