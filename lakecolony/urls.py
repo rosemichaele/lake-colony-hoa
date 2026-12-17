@@ -7,6 +7,7 @@ from community import views
 
 urlpatterns = [
     path("", views.home, name="home"),
+    path("healthz/", views.healthz, name="healthz"),
     path("calendar/", views.community_calendar, name="calendar"),
     path("photos/", views.photos, name="photos"),
     path("index.html", RedirectView.as_view(pattern_name="home", permanent=True)),

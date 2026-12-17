@@ -113,7 +113,8 @@ systemctl restart "$SERVICE"
 
 echo "==> Health check"
 for _ in $(seq 1 15); do
-  if curl -fs -o /dev/null -H "Host: $host" -H "X-Forwarded-Proto: https" "http://127.0.0.1:$PORT/"; then
+  # /healthz/ also queries the database, so a broken data dir fails the deploy instead of the first visitor.
+  if curl -fs -m 5 -o /dev/null -H "Host: $host" -H "X-Forwarded-Proto: https" "http://127.0.0.1:$PORT/healthz/"; then
     echo "Deployed $sha to $target (https://$host/)"
     exit 0
   fi
