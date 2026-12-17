@@ -1,4 +1,5 @@
 {% extends "community/resident_base.html" %}
+{% load community %}
 {% block title %}Discussions | Lake Colony HOA{% endblock %}
 {% block resident_content %}
 <div class="section-heading">
@@ -10,7 +11,7 @@
     <li class="panel">
       <h2><a href="{% url 'topic_detail' topic.pk %}">{{ topic.title }}</a></h2>
       <p class="metadata">
-        {{ topic.author.get_username|default:"Former resident" }} · {{ topic.created_at|date:"M j, Y" }} ·
+        {{ topic.author|resident_name }} · {{ topic.created_at|date:"M j, Y" }} ·
         {{ topic.reply_count }} repl{{ topic.reply_count|pluralize:"y,ies" }}{% if topic.is_locked %} · Locked{% endif %}
       </p>
     </li>
