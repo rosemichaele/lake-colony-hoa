@@ -28,6 +28,7 @@ A Django 5.2 + SQLite web application for Lake Colony Community Inc.:
 - **Docstrings**: Every Python function and method must include a concise, descriptive Google-style docstring (enforced by Ruff `D` rules). Django-generated migrations under `*/migrations/` are excluded from Ruff; do not hand-edit them.
 - **Settings & Secrets**: Keep `lakecolony/settings.py` environment-driven (`DJANGO_DEBUG`, `DJANGO_SECRET_KEY`, `DJANGO_DATA_DIR`, `DJANGO_ALLOWED_HOSTS`). Never hardcode secrets or relax production security defaults (`SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`).
 - **Models & Migrations**: Generate and review Django migrations (`python manage.py makemigrations`) whenever changing `community/models.py`.
+- **Deployment**: `docs/deployment.md` covers the DigitalOcean server and GitHub Actions deploys. Deploys update only the app checkout; changes to `deploy/deploy.sh`, the systemd units, the Caddyfile or env examples must also be applied on the server by hand (section 8.2). Call this out in PR descriptions when you change them.
 - **Private Documents**: Keep resident documents in `PRIVATE_DOCUMENT_ROOT` behind Django view access checks (`download_document`, `admin_document_file`), never under public static paths.
 
 ## Testing

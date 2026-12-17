@@ -102,7 +102,7 @@ Add (nightly at 02:30):
 **Copy backups off the server.** A backup on the same disk does not survive losing the server. Options:
 
 - Install [rclone](https://rclone.org/), configure a remote (Backblaze B2, S3, Google Drive), and add `OFFSITE_REMOTE=remote:bucket` to the cron line.
-- Or enable your VPS provider's automatic whole-server snapshots as a second layer.
+- Or enable your VPS provider's automatic whole-server snapshots as a second layer (DigitalOcean: section 8.3).
 
 **Test a restore** at least once:
 
@@ -179,7 +179,9 @@ scp deploy/deploy.sh root@<host>:/usr/local/bin/lakecolony-deploy
 ssh root@<host> 'chown root:root /usr/local/bin/lakecolony-deploy && chmod 755 /usr/local/bin/lakecolony-deploy'
 ```
 
-Repeat these two commands whenever `deploy/deploy.sh` changes; deploys never update the installed copy.
+**Repeat these two commands whenever a change to `deploy/deploy.sh` is merged.** Deploys never update the installed
+copy (by design), so until you copy it, the server keeps running the old script. Section 8.2 lists every server file
+that works this way.
 
 ### 7.2 Staging site (on the server, as root; skip if you don't want pull request previews)
 
@@ -273,8 +275,93 @@ deploys run from `main`'s copy of the workflow.
 
 The private keys in `~/.ssh` are now copies of the GitHub secrets; delete them or keep them for manual deploys.
 
+## 8. Our hosting: DigitalOcean and GoDaddy DNS
+
+### 8.1 Current setup
+
+| What | Where |
+| --- | --- |
+| Server | DigitalOcean droplet `lakecolony-test`, Ubuntu 24.04 LTS, Basic 1 GB, public IPv4 `162.243.104.142` |
+| Production | https://new.lakecolonyhoa.com/ (`/srv/lakecolony`, `lakecolony.service`, port 8000) |
+| Staging | https://staging.lakecolonyhoa.com/ (`/srv/lakecolony-staging`, `lakecolony-staging.service`, port 8001) |
+| Domain and DNS | GoDaddy (nameservers `ns13`/`ns14.domaincontrol.com`) |
+| Old site | `lakecolonyhoa.com` and `www` still point at the old host; not served by this app yet |
+| Email | GoDaddy email (`MX` records); unrelated to this app |
+| Deploy secrets | GitHub environments `production` and `staging` (section 7.4) |
+
+SSH in as `root` with your own key: `ssh root@162.243.104.142`. Deploys use the separate, restricted `deploy` user.
+
+### 8.2 Server files that deploys do not update
+
+A deploy only updates the app checkout (`/srv/lakecolony*/app`) and what it generates (dependencies, migrations,
+static files). These files live outside it and must be updated by hand, as root, when their copy in the repository
+changes. From your machine, in the repository, after the change is merged:
+
+| Repository file | Copy on the server | After copying |
+| --- | --- | --- |
+| `deploy/deploy.sh` | `/usr/local/bin/lakecolony-deploy` | `chown root:root` and `chmod 755` it |
+| `deploy/lakecolony.service` | `/etc/systemd/system/lakecolony.service` | `systemctl daemon-reload && systemctl restart lakecolony` |
+| `deploy/lakecolony-staging.service` | `/etc/systemd/system/lakecolony-staging.service` | `systemctl daemon-reload && systemctl restart lakecolony-staging` |
+| `deploy/Caddyfile` | `/etc/caddy/Caddyfile` (with our real hostnames, so edit rather than copy) | `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && systemctl reload caddy` |
+| `deploy/lakecolony*.env.example` | `/etc/lakecolony.env`, `/etc/lakecolony-staging.env` (hold secrets; add new settings by hand) | restart the matching service |
+
+For the deploy script, the most common case:
+
+```sh
+git checkout main && git pull
+scp deploy/deploy.sh root@162.243.104.142:/usr/local/bin/lakecolony-deploy
+ssh root@162.243.104.142 'chown root:root /usr/local/bin/lakecolony-deploy && chmod 755 /usr/local/bin/lakecolony-deploy'
+```
+
+Also managed by hand: `/etc/sudoers.d/lakecolony-deploy` and `/home/deploy/.ssh/authorized_keys` (section 7).
+
+### 8.3 DigitalOcean
+
+- **Locked out of SSH?** Use the droplet's **Access → Recovery Console** in the DigitalOcean control panel. It
+  works even if `ufw` or SSH is misconfigured, but needs a root password: set one with `passwd` now, while you can
+  still log in, or reset it from the same page.
+- **Snapshots.** Take one (Droplet → Snapshots) before risky server changes such as OS upgrades or editing sshd,
+  sudoers or Caddy. Restoring brings back the whole disk, including the databases, so copy off anything newer first.
+- **Automatic backups.** Droplet → Backups enables weekly whole-disk backups for a small extra monthly cost. They
+  complement, not replace, the nightly SQLite backups in section 5, which are consistent and more frequent.
+- **Firewall.** `ufw` on the droplet allows only SSH, 80 and 443. A DigitalOcean Cloud Firewall is optional; if you
+  add one, allow the same three ports or Caddy cannot renew certificates.
+- **Monitoring.** DigitalOcean's metrics agent is preinstalled; set CPU, memory or disk alerts under Monitoring.
+- **OS updates.** DigitalOcean's Ubuntu image has `unattended-upgrades` enabled, so security updates install
+  automatically. Kernel updates need a reboot: if `/var/run/reboot-required` exists, run `reboot` at a quiet time.
+  Both sites come back on their own (the services are enabled).
+- **Resizing** (Droplet → Resize) keeps the IP address and host key; nothing else needs to change.
+- **Rebuilding or replacing the droplet** changes the host key, and a new droplet also gets a new IP. Afterwards:
+  repeat sections 1–4 and 7.1–7.3 on the new server; restore the databases from backups; update the GoDaddy `A`
+  records; and update the `DEPLOY_HOST` and `DEPLOY_KNOWN_HOSTS` secrets in **both** GitHub environments. A
+  DigitalOcean Reserved IP avoids the DNS and `DEPLOY_HOST` changes if you expect to replace the droplet.
+
+### 8.4 GoDaddy DNS
+
+The app uses two `A` records, both pointing at the droplet: `new` (production) and `staging`. Leave `@`, `www`
+(the old site until cut-over), `MX` and any email-related `TXT` records alone. There are no `CAA` records, so Let's
+Encrypt (used by Caddy) may issue certificates; if a `CAA` record is ever added, it must allow `letsencrypt.org`.
+
+### 8.5 Later: move production to lakecolonyhoa.com
+
+1. In `/etc/lakecolony.env`, set `DJANGO_ALLOWED_HOSTS=lakecolonyhoa.com,www.lakecolonyhoa.com,new.lakecolonyhoa.com`.
+   Keep `lakecolonyhoa.com` first: the deploy health check uses the first host.
+2. In `/etc/caddy/Caddyfile`, rename the production site to `lakecolonyhoa.com` and add
+   `www.lakecolonyhoa.com, new.lakecolonyhoa.com { redir https://lakecolonyhoa.com{uri} permanent }`.
+3. Lower the TTL of `@` in GoDaddy a day ahead, then change the `@` `A` record to the droplet's IP. `www` is a `CNAME`
+   to `@`, so it follows. Do not touch `MX`.
+4. `systemctl restart lakecolony && systemctl reload caddy`, then watch `journalctl -u caddy` for the new
+   certificates. The old site's page URLs (`/photos.html` and others) already redirect.
+
+### 8.6 Rotating a deploy key
+
+Create a new key (section 7.3), replace that target's line in `/home/deploy/.ssh/authorized_keys`, update the
+environment's `DEPLOY_SSH_KEY` secret, and run the Deploy workflow by hand to confirm. Do this if a key may have
+leaked or someone with access leaves.
+
 ## Not covered yet
 
 - **Email.** The settings define no email backend, so password-reset emails will not be delivered. Add `EMAIL_*` settings using a transactional email service (Postmark, Amazon SES, etc.) if residents need resets; until then admins can reset passwords in Django admin.
-- **OS updates.** Enable unattended security upgrades: `sudo apt install unattended-upgrades`.
+- **OS updates on other providers.** Enable unattended security upgrades: `sudo apt install unattended-upgrades`
+  (already on for our DigitalOcean droplet; see section 8.3).
 - **Monitoring.** Consider a free uptime check (UptimeRobot, etc.) on the homepage.
