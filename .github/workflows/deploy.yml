@@ -1,0 +1,109 @@
+name: Deploy
+
+# After CI passes: pushes to main deploy to production, and open pull requests from this repository that carry the
+# "deploy-staging" label deploy to staging (the most recent one wins). The workflow sends only the commit SHA over
+# SSH; the server fetches that commit from GitHub itself.
+# Server and GitHub setup: docs/deployment.md, "Automatic deploys".
+#
+# This file always runs from main (workflow_run), so a pull request cannot change how it deploys.
+# Pull requests from forks never deploy.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Where to deploy
+        type: choice
+        options: [production, staging]
+        default: production
+      sha:
+        description: Full commit SHA (leave empty for the head of the branch selected above)
+        required: false
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+
+jobs:
+  # Decides whether and where to deploy, without access to any deploy secrets.
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      target: ${{ steps.plan.outputs.target }}
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          INPUT_TARGET: ${{ inputs.target }}
+          INPUT_SHA: ${{ inputs.sha || github.sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          RUN_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          LABEL: deploy-staging
+        run: |
+          target=""
+          sha="$RUN_SHA"
+          if [ "$EVENT" = workflow_dispatch ]; then
+            target="$INPUT_TARGET"
+            sha="$INPUT_SHA"
+          elif [ "$RUN_CONCLUSION" != success ]; then
+            echo "CI did not succeed ($RUN_CONCLUSION); not deploying."
+          elif [ "$RUN_REPO" != "$REPO" ]; then
+            echo "CI ran for a fork ($RUN_REPO); not deploying."
+          elif [ "$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" \
+                  --jq '(.jobs | length > 0) and all(.jobs[]; .conclusion == "success")')" != true ]; then
+            # A run whose jobs were all skipped (e.g. CI on an unrelated label) still concludes "success".
+            echo "Not every CI job passed in run $RUN_ID (skipped jobs do not count); not deploying."
+          elif [ "$RUN_EVENT" = push ] && [ "$RUN_BRANCH" = main ]; then
+            target=production
+          elif [ "$RUN_EVENT" = pull_request ]; then
+            # Look up the open PRs whose head is this commit and read their labels now, so adding or removing the
+            # label is always respected.
+            prs="$(gh api "repos/$REPO/commits/$RUN_SHA/pulls" --jq "[.[] | select(.state == \"open\" and .head.sha == \"$RUN_SHA\" and .head.repo.full_name == \"$REPO\") | select(any(.labels[]; .name == \"$LABEL\")) | .number | tostring] | join(\", #\")")"
+            if [ -n "$prs" ]; then
+              target=staging
+              echo "PR #$prs has the $LABEL label."
+            else
+              echo "No open PR for $RUN_SHA has the $LABEL label; not deploying."
+            fi
+          fi
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          [ -z "$target" ] || echo "Deploying $sha to $target."
+
+  deploy:
+    needs: plan
+    if: needs.plan.outputs.target != ''
+    runs-on: ubuntu-latest
+    # Each target is a GitHub environment with its own secrets (and its own server key).
+    environment: ${{ needs.plan.outputs.target }}
+    # One deploy per target at a time; a newer one waits instead of interrupting a running deploy.
+    concurrency:
+      group: deploy-${{ needs.plan.outputs.target }}
+      cancel-in-progress: false
+    steps:
+      - name: Deploy over SSH
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # The key's forced command on the server picks the target and runs: lakecolony-deploy <target> "$SHA"
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes -o ConnectTimeout=15 \
+            "$DEPLOY_USER@$DEPLOY_HOST" "$SHA" </dev/null

@@ -2,11 +2,14 @@ name: CI
 
 on:
   pull_request:
+    # "labeled" re-runs CI when the deploy-staging label is added, which then triggers the staging deploy.
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main]
 
 jobs:
   check:
+    if: github.event.action != 'labeled' || github.event.label.name == 'deploy-staging'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
