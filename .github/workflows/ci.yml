@@ -25,4 +25,5 @@ jobs:
       - name: Run tests
         env:
           DJANGO_DEBUG: "1"
+          DJANGO_LOG_LEVEL: ERROR
         run: python manage.py test

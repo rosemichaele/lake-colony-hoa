@@ -326,7 +326,8 @@ Also managed by hand: `/etc/sudoers.d/lakecolony-deploy` and `/home/deploy/.ssh/
   complement, not replace, the nightly SQLite backups in section 5, which are consistent and more frequent.
 - **Firewall.** `ufw` on the droplet allows only SSH, 80 and 443. A DigitalOcean Cloud Firewall is optional; if you
   add one, allow the same three ports or Caddy cannot renew certificates.
-- **Monitoring.** DigitalOcean's metrics agent is preinstalled; set CPU, memory or disk alerts under Monitoring.
+- **Monitoring.** DigitalOcean's metrics agent is preinstalled. Set up its resource alerts and an uptime check as
+  described in section 9.
 - **OS updates.** DigitalOcean's Ubuntu image has `unattended-upgrades` enabled, so security updates install
   automatically. Kernel updates need a reboot: if `/var/run/reboot-required` exists, run `reboot` at a quiet time.
   Both sites come back on their own (the services are enabled).
@@ -359,9 +360,78 @@ Create a new key (section 7.3), replace that target's line in `/home/deploy/.ssh
 environment's `DEPLOY_SSH_KEY` secret, and run the Deploy workflow by hand to confirm. Do this if a key may have
 leaked or someone with access leaves.
 
+## 9. Monitoring and alerts
+
+Three parts, each independent: logs on the server, an email for every unhandled error, and an outside check that
+the site is up.
+
+### 9.1 Logs
+
+Everything the app writes goes to the systemd journal: one line per request (from `gunicorn.conf.py`, with the
+visitor's IP), Django warnings such as 404s and 403s, and the full traceback of every error. On the server:
+
+```sh
+journalctl -u lakecolony -f                       # follow production live (lakecolony-staging for staging)
+journalctl -u lakecolony -p err --since today     # errors only
+journalctl -u lakecolony --since "2 hours ago" | grep -v '/healthz/'   # recent requests, minus uptime checks
+journalctl -u caddy --since today                 # HTTPS certificates and proxy errors
+```
+
+Gunicorn finds `gunicorn.conf.py` because the systemd units start it in the app checkout (`WorkingDirectory`). If
+you ever run gunicorn from another directory, pass `-c /srv/lakecolony/app/gunicorn.conf.py`, or request lines are
+not logged.
+
+Set `DJANGO_LOG_LEVEL=WARNING` in the env file to drop the app's informational lines. The journal caps itself at
+10% of the disk; `journalctl --disk-usage` shows its size.
+
+### 9.2 Error alert emails
+
+With `DJANGO_ADMINS` set, Django emails those addresses the traceback and request details of every unhandled error
+(500) and every other `ERROR` log line. Two kinds are logged but never emailed: requests with an unknown `Host`
+header (bots scanning the IP), and failed `/healthz/` checks, which the uptime monitor (section 9.3) alerts on
+instead of one email per poll. There is no grouping: a bug hit 50 times sends 50 emails.
+
+DigitalOcean has no error-tracking service for droplets, so the email needs an outside SMTP provider (a transactional
+service such as Postmark, Mailgun or Amazon SES, or a mailbox you already have). DigitalOcean blocks outgoing SMTP
+ports 25, 465 and 587 on many droplets: test with `nc -zv <smtp host> 587` on the server, and if it times out, use
+the provider's port 2525 or ask DigitalOcean support to unblock it.
+
+Set in `/etc/lakecolony.env` (and the staging file, if you want staging alerts), then restart the service:
+
+| Setting | Value |
+| --- | --- |
+| `DJANGO_ADMINS` | Comma-separated addresses that receive alerts |
+| `DJANGO_SERVER_EMAIL` | Sender address; must be one the provider lets you send from |
+| `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT` | Provider's SMTP host and port (587 or 2525 use STARTTLS; 465 uses TLS) |
+| `DJANGO_EMAIL_HOST_USER`, `DJANGO_EMAIL_HOST_PASSWORD` | Provider's SMTP credentials |
+
+Send a test alert:
+
+```sh
+cd /srv/lakecolony/app && sudo -u lakecolony bash -c 'set -a; . /etc/lakecolony.env; set +a; \
+  .venv/bin/python manage.py sendtestemail --admins'
+```
+
+Sending waits at most 10 seconds (`EMAIL_TIMEOUT`), so a mail outage slows failing requests but never hangs them.
+
+### 9.3 Health check and uptime alerts
+
+`/healthz/` answers `200 ok` when the app is running and can query its database, and `503` otherwise. The deploy
+script checks it after every restart. To be alerted when the site goes down between deploys:
+
+1. In DigitalOcean, open **Monitoring → Uptime → Create Uptime Check**. Type HTTPS, URL
+   `https://new.lakecolonyhoa.com/healthz/` (the production host from section 8.1), a few regions.
+2. Add alerts for **Down**, **SSL certificate expires soon** and, optionally, **Latency**, sent to your email or Slack.
+3. Under **Monitoring → Resource Alerts**, add droplet alerts for **disk utilization above 80%** and **memory above
+   90%**. A full disk takes the SQLite database, the journal and the backups down together.
+
+An outside check also catches what the app cannot report itself: Caddy, DNS, certificates or the droplet being down.
+Any other uptime service (UptimeRobot, Better Stack) works the same way with the same URL. Update the URL when
+production moves to `lakecolonyhoa.com` (section 8.5).
+
 ## Not covered yet
 
-- **Email.** The settings define no email backend, so password-reset emails will not be delivered. Add `EMAIL_*` settings using a transactional email service (Postmark, Amazon SES, etc.) if residents need resets; until then admins can reset passwords in Django admin.
+- **Password reset.** Section 9.2's email settings can send mail, but the site has no password-reset pages yet; admins
+  reset passwords in Django admin.
 - **OS updates on other providers.** Enable unattended security upgrades: `sudo apt install unattended-upgrades`
   (already on for our DigitalOcean droplet; see section 8.3).
-- **Monitoring.** Consider a free uptime check (UptimeRobot, etc.) on the homepage.

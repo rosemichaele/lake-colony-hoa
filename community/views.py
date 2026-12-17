@@ -1,4 +1,5 @@
 import calendar
+import logging
 from collections import defaultdict
 from datetime import date, timedelta
 from pathlib import Path
@@ -6,9 +7,9 @@ from pathlib import Path
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import DatabaseError, connection, transaction
 from django.db.models import Count, Q
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -17,6 +18,8 @@ from django.views.decorators.http import require_safe
 
 from .forms import ReplyForm, ResidentSignupForm, TopicForm
 from .models import Document, Event, HomePage, Topic
+
+logger = logging.getLogger(__name__)
 
 HOMEPAGE_SLIDES = (
     {
@@ -73,6 +76,24 @@ NEIGHBORHOOD_PHOTOS = (
         "caption": "Snow in December 2017",
     },
 )
+
+
+@require_safe
+@never_cache
+def healthz(request):
+    """Report whether the app can serve requests, for deploys and uptime monitors.
+
+    Returns 200 "ok" when the database can be queried, otherwise 503.
+    """
+    try:
+        with connection.cursor() as cursor:
+            # A real table, so a missing or unmigrated database file fails instead of being silently created.
+            cursor.execute("SELECT 1 FROM django_migrations LIMIT 1")
+    except DatabaseError:
+        # Django also logs the 503 at ERROR. Neither is emailed (community/log_filters.py): the uptime monitor alerts.
+        logger.warning("Health check failed: database query error", exc_info=True)
+        return HttpResponse("database unavailable\n", status=503, content_type="text/plain")
+    return HttpResponse("ok\n", content_type="text/plain")
 
 
 def home(request):
