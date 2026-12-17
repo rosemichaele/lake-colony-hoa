@@ -23,6 +23,7 @@ on:
         required: false
 
 permissions:
+  actions: read
   contents: read
   pull-requests: read
 
@@ -41,6 +42,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           INPUT_TARGET: ${{ inputs.target }}
           INPUT_SHA: ${{ inputs.sha || github.sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           RUN_EVENT: ${{ github.event.workflow_run.event }}
           RUN_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
@@ -57,6 +59,10 @@ jobs:
             echo "CI did not succeed ($RUN_CONCLUSION); not deploying."
           elif [ "$RUN_REPO" != "$REPO" ]; then
             echo "CI ran for a fork ($RUN_REPO); not deploying."
+          elif [ "$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" \
+                  --jq '(.jobs | length > 0) and all(.jobs[]; .conclusion == "success")')" != true ]; then
+            # A run whose jobs were all skipped (e.g. CI on an unrelated label) still concludes "success".
+            echo "Not every CI job passed in run $RUN_ID (skipped jobs do not count); not deploying."
           elif [ "$RUN_EVENT" = push ] && [ "$RUN_BRANCH" = main ]; then
             target=production
           elif [ "$RUN_EVENT" = pull_request ]; then
