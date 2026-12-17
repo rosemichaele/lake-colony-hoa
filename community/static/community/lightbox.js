@@ -27,6 +27,7 @@
   });
 
   var current = 0;
+  var opener = null;
 
   function show(index) {
     current = (index + items.length) % items.length;
@@ -38,11 +39,19 @@
   }
 
   function open(index) {
+    opener = triggers[index];
     show(index);
     if (typeof dialog.showModal === "function") {
       dialog.showModal();
     } else {
       dialog.setAttribute("open", "");
+    }
+  }
+
+  function restoreFocus() {
+    if (opener) {
+      opener.focus();
+      opener = null;
     }
   }
 
@@ -52,6 +61,8 @@
     } else {
       dialog.removeAttribute("open");
     }
+    // The dialog's close event is queued, not fired synchronously, so restore focus now rather than waiting for it.
+    restoreFocus();
   }
 
   triggers.forEach(function (trigger, index) {
@@ -75,6 +86,9 @@
   if (closeBtn) {
     closeBtn.addEventListener("click", close);
   }
+
+  // Escape closes the dialog natively without going through close(), so return focus from its close event too.
+  dialog.addEventListener("close", restoreFocus);
 
   dialog.addEventListener("click", function (event) {
     if (event.target === dialog) {

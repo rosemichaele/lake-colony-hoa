@@ -36,15 +36,15 @@
 <dialog class="lightbox" data-lightbox aria-label="Neighborhood photo slideshow">
   <div class="lightbox-frame">
     <button class="lightbox-close" type="button" data-lightbox-close aria-label="Close slideshow">
-      <span aria-hidden="true">×</span>
+      {% include "community/icons/close.svg" %}
     </button>
     <div class="lightbox-stage">
       <button class="lightbox-arrow lightbox-arrow-prev" type="button" data-lightbox-prev aria-label="Previous photo">
-        <span aria-hidden="true">‹</span>
+        {% include "community/icons/chevron-left.svg" %}
       </button>
       <img class="lightbox-image" data-lightbox-image alt="">
       <button class="lightbox-arrow lightbox-arrow-next" type="button" data-lightbox-next aria-label="Next photo">
-        <span aria-hidden="true">›</span>
+        {% include "community/icons/chevron-right.svg" %}
       </button>
     </div>
     <div class="lightbox-bar">
