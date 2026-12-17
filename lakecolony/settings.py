@@ -36,6 +36,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "community.middleware.content_security_policy",
 ]
 
 ROOT_URLCONF = "lakecolony.urls"
@@ -169,3 +170,7 @@ if not DEBUG:
     SECURE_SSL_REDIRECT = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    # HSTS: browsers that have visited once refuse plain HTTP for this long. Subdomains are not included, because
+    # other lakecolonyhoa.com hosts (the old site, email) are not ours to commit to HTTPS. Set DJANGO_HSTS_SECONDS=0
+    # in the env file to turn it off.
+    SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS") or 31536000)
