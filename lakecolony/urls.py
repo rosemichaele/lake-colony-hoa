@@ -34,6 +34,10 @@ urlpatterns = [
     path("residents/discussions/", views.topics, name="topics"),
     path("residents/discussions/new/", views.new_topic, name="new_topic"),
     path("residents/discussions/<int:pk>/", views.topic_detail, name="topic_detail"),
+    path("residents/discussions/<int:pk>/edit/", views.edit_topic, name="edit_topic"),
+    path("residents/discussions/<int:pk>/delete/", views.delete_topic, name="delete_topic"),
+    path("residents/discussions/replies/<int:pk>/edit/", views.edit_reply, name="edit_reply"),
+    path("residents/discussions/replies/<int:pk>/delete/", views.delete_reply, name="delete_reply"),
     path("staff-document/<str:name>/", views.admin_document_file, name="admin_document_file"),
     path("admin/", admin.site.urls),
 ]

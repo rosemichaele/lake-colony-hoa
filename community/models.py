@@ -181,6 +181,7 @@ class Topic(models.Model):
     body = models.TextField(max_length=5000)
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    edited_at = models.DateTimeField(blank=True, null=True)
     is_hidden = models.BooleanField(default=False)
     is_locked = models.BooleanField(default=False)
 
@@ -196,6 +197,7 @@ class Reply(models.Model):
     body = models.TextField(max_length=5000)
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    edited_at = models.DateTimeField(blank=True, null=True)
     is_hidden = models.BooleanField(default=False)
 
     class Meta:
