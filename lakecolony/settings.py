@@ -85,6 +85,9 @@ CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
         "LOCATION": DATA_DIR / "cache",
+        # The default of 300 entries is culled by deleting a random third, so failures from many addresses could evict
+        # a username's count and reset its lockout. Entries are tiny files, so allow far more than any attack needs.
+        "OPTIONS": {"MAX_ENTRIES": 100_000},
     }
 }
 LOGIN_URL = "login"

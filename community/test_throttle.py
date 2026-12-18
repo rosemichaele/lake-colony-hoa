@@ -1,9 +1,12 @@
+from tempfile import TemporaryDirectory
+
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 
-from .throttle import client_ip
+from .throttle import client_ip, is_locked_out, record_failure
 
 LOCAL_CACHE = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 
@@ -69,3 +72,21 @@ class ClientIpTests(TestCase):
         factory = RequestFactory()
         self.assertEqual(client_ip(factory.get("/", HTTP_X_FORWARDED_FOR="198.51.100.1, 203.0.113.9")), "203.0.113.9")
         self.assertEqual(client_ip(factory.get("/", REMOTE_ADDR="192.0.2.4")), "192.0.2.4")
+
+
+class ThrottleCacheCapacityTests(TestCase):
+    def test_failures_on_other_usernames_do_not_evict_a_lockout(self):
+        """A distributed attack must not reset a locked username by filling the cache until it culls entries."""
+        with TemporaryDirectory() as location:
+            caches = {"default": {**settings.CACHES["default"], "LOCATION": location}}
+            with override_settings(CACHES=caches, LOGIN_FAILURE_LIMIT_PER_USERNAME=10, LOGIN_FAILURE_LIMIT_PER_IP=50):
+                cache.clear()
+                self.addCleanup(cache.clear)
+                factory = RequestFactory()
+                for _ in range(10):
+                    record_failure(factory.get("/", HTTP_X_FORWARDED_FOR="10.0.0.1"), "board")
+                # Junk failures from many addresses against other usernames, enough to fill a 300-entry cache.
+                for number in range(400):
+                    request = factory.get("/", HTTP_X_FORWARDED_FOR=f"10.1.{number // 250}.{number % 250}")
+                    record_failure(request, f"guess{number}")
+                self.assertTrue(is_locked_out(factory.get("/", HTTP_X_FORWARDED_FOR="10.9.9.9"), "board"))
