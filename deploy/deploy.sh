@@ -10,7 +10,7 @@
 #
 # Steps: fetch -> check the commit is allowed for the target -> backup (if the backups dir exists) -> checkout ->
 # pip install -> migrate -> collectstatic -> restart -> health check. If any step after the backup fails, the previous
-# release is checked out again (with the database restored from that backup if migrate had started) and the deploy
+# release is checked out again (with the database restored from that backup if migrate applied anything) and the deploy
 # still exits non-zero. The first run turns an empty or non-git app
 # directory into a checkout and creates the virtualenv, so a new target only needs its user, env file, systemd unit
 # and Caddy site.
@@ -93,7 +93,8 @@ fi
 
 # The commit currently deployed, to roll back to if this deploy fails. Empty on a target's first deploy.
 previous="$(git_app rev-parse --verify --quiet 'HEAD^{commit}' || true)"
-# Set once migrate has started: from then on the database may no longer match the previous release.
+# Set once migrate has applied (or started applying) a migration: from then on the database may no longer match the
+# previous release. A deploy with no new migrations leaves it unset, so a later failure keeps recent writes.
 migrated=""
 
 health_check() {
@@ -125,8 +126,14 @@ release() {
   run_app .venv/bin/pip install --quiet -r requirements-prod.txt || return 1
 
   echo "==> Migrating and collecting static files"
-  migrated=1
-  run_app .venv/bin/python manage.py migrate --noinput || return 1
+  local migrate_output migrate_status=0
+  migrate_output="$(run_app .venv/bin/python manage.py migrate --noinput 2>&1)" || migrate_status=$?
+  printf '%s\n' "$migrate_output"
+  # Django prints "Applying <app>.<migration>..." before running each one, so a migration that fails partway counts.
+  if grep -q 'Applying ' <<<"$migrate_output"; then
+    migrated=1
+  fi
+  [ "$migrate_status" -eq 0 ] || return 1
   chmod 600 "$data_dir/db.sqlite3" || return 1
   run_app .venv/bin/python manage.py collectstatic --noinput || return 1
   run_app .venv/bin/python manage.py check --deploy || true  # warnings (e.g. HSTS) must not block a deploy
