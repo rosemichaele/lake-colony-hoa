@@ -169,7 +169,14 @@ How it works: the workflow sends only a commit SHA over SSH. On the server, `dep
 `/usr/local/bin/lakecolony-deploy`) fetches the repository's branches from GitHub, refuses commits that are not on
 `main` (production) or not on one of this repository's branches (staging), backs up if a backups directory exists,
 checks the commit out, installs dependencies, runs `migrate` and `collectstatic`, restarts the service and
-health-checks the site. Each target has its own SSH key, and each key can only run the deploy script for its own
+health-checks the site. If any of those steps fails, including the health check, it rolls back: it checks the
+previous commit out again and redeploys it. If the failed release applied any migrations, it first restores the
+database from the backup it just took (anything written in the minute or two since that backup is lost) and puts back
+the documents from that backup's `private-documents.tar.gz`, so documents deleted or replaced since then are not left
+missing. Uploads made since the backup stay on disk but are not in the restored database; `delete_orphaned_documents`
+removes them. A release with no new migrations keeps the database and documents as they are. The deploy still fails, so the
+GitHub Actions run shows red, and the log says whether the rollback worked. Without a backups directory it rolls back
+the code only, and the database keeps any migrations the failed release applied. Each target has its own SSH key, and each key can only run the deploy script for its own
 target, so the staging key can never deploy to production. Staging runs as its own user, which cannot read the
 production database, documents or env file.
 
