@@ -6,15 +6,27 @@
   <a class="text-link" href="{% url 'topics' %}">← Back to discussions</a>
   <h1>{{ topic.title }}</h1>
   <div class="panel">
-    <p class="metadata">{{ topic.author|resident_name }} · {{ topic.created_at|date:"M j, Y, g:i A" }}</p>
+    <p class="metadata">{{ topic.author|resident_name }} · {{ topic.created_at|date:"M j, Y, g:i A" }}{% if topic.edited_at %} · edited{% endif %}</p>
     {{ topic.body|linebreaks }}
+    {% if topic.author_id == user.pk and not topic.is_locked %}
+      <p class="post-actions">
+        <a class="text-link" href="{% url 'edit_topic' topic.pk %}">Edit</a>
+        {% if can_delete_topic %}<a class="text-link" href="{% url 'delete_topic' topic.pk %}">Delete</a>{% endif %}
+      </p>
+    {% endif %}
   </div>
   <section class="topic-replies" aria-labelledby="replies-heading">
     <h2 id="replies-heading">Replies</h2>
     {% for reply in page_obj %}
       <article class="panel" id="reply-{{ reply.pk }}">
-        <p class="metadata">{{ reply.author|resident_name }} · {{ reply.created_at|date:"M j, Y, g:i A" }}</p>
+        <p class="metadata">{{ reply.author|resident_name }} · {{ reply.created_at|date:"M j, Y, g:i A" }}{% if reply.edited_at %} · edited{% endif %}</p>
         {{ reply.body|linebreaks }}
+        {% if reply.author_id == user.pk and not topic.is_locked %}
+          <p class="post-actions">
+            <a class="text-link" href="{% url 'edit_reply' reply.pk %}">Edit</a>
+            <a class="text-link" href="{% url 'delete_reply' reply.pk %}">Delete</a>
+          </p>
+        {% endif %}
       </article>
     {% empty %}
       <p>No replies yet.</p>

@@ -17,9 +17,11 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
 from .forms import ReplyForm, ResidentSignupForm, TopicForm
-from .models import Document, Event, HomePage, Topic
+from .models import Document, Event, HomePage, Reply, Topic
 
 logger = logging.getLogger(__name__)
+
+REPLIES_PER_PAGE = 25
 
 HOMEPAGE_SLIDES = (
     {
@@ -260,11 +262,106 @@ def topic_detail(request, pk):
                     reply.topic = topic
                     reply.author = request.user
                     reply.save()
-                    last_page = Paginator(topic.replies.filter(is_hidden=False), 25).num_pages
-                    url = reverse("topic_detail", args=[topic.pk])
-                    return redirect(f"{url}?page={last_page}#reply-{reply.pk}")
+                    return redirect(reply_url(reply))
             return redirect("topic_detail", pk=topic.pk)
 
     replies = topic.replies.filter(is_hidden=False).select_related("author")
-    page = Paginator(replies, 25).get_page(request.GET.get("page"))
-    return render(request, "community/topic.html", {"topic": topic, "form": form, "page_obj": page})
+    page = Paginator(replies, REPLIES_PER_PAGE).get_page(request.GET.get("page"))
+    context = {
+        "topic": topic,
+        "form": form,
+        "page_obj": page,
+        "can_delete_topic": topic.author_id == request.user.pk and not has_replies_from_others(topic),
+    }
+    return render(request, "community/topic.html", context)
+
+
+def reply_url(reply):
+    """Return the URL of the topic page that shows a reply, anchored to the reply."""
+    visible = reply.topic.replies.filter(is_hidden=False)
+    position = visible.filter(Q(created_at__lt=reply.created_at) | Q(created_at=reply.created_at, pk__lte=reply.pk))
+    page = (position.count() - 1) // REPLIES_PER_PAGE + 1
+    url = reverse("topic_detail", args=[reply.topic_id])
+    return f"{url}?page={max(page, 1)}#reply-{reply.pk}"
+
+
+def has_replies_from_others(topic):
+    """Return True if anyone other than the topic's author has a visible reply on it."""
+    return topic.replies.filter(is_hidden=False).exclude(author_id=topic.author_id).exists()
+
+
+def own_topic(request, pk):
+    """Return the requesting resident's own visible, unlocked topic, or raise Http404."""
+    return get_object_or_404(Topic, pk=pk, author=request.user, is_hidden=False, is_locked=False)
+
+
+def own_reply(request, pk):
+    """Return the requesting resident's own visible reply on a visible, unlocked topic, or raise Http404."""
+    replies = Reply.objects.select_related("topic")
+    return get_object_or_404(
+        replies, pk=pk, author=request.user, is_hidden=False, topic__is_hidden=False, topic__is_locked=False
+    )
+
+
+@never_cache
+@login_required
+def edit_topic(request, pk):
+    """Let a resident edit the title and message of their own topic."""
+    topic = own_topic(request, pk)
+    form = TopicForm(request.POST if request.method == "POST" else None, instance=topic)
+    if request.method == "POST" and form.is_valid():
+        topic = form.save(commit=False)
+        topic.edited_at = timezone.now()
+        topic.save(update_fields=["title", "body", "edited_at"])
+        return redirect("topic_detail", pk=topic.pk)
+    context = {"form": form, "heading": "Edit topic", "cancel_url": reverse("topic_detail", args=[topic.pk])}
+    return render(request, "community/edit_post.html", context)
+
+
+@never_cache
+@login_required
+def delete_topic(request, pk):
+    """Let a resident remove their own topic, unless other residents have replied to it."""
+    topic = own_topic(request, pk)
+    blocked = has_replies_from_others(topic)
+    if request.method == "POST" and not blocked:
+        # Hidden rather than deleted, so the board can still review it in the admin.
+        topic.is_hidden = True
+        topic.save(update_fields=["is_hidden"])
+        return redirect("topics")
+    context = {
+        "heading": "Delete topic",
+        "item": topic.title,
+        "blocked": blocked,
+        "cancel_url": reverse("topic_detail", args=[topic.pk]),
+    }
+    return render(request, "community/confirm_delete.html", context)
+
+
+@never_cache
+@login_required
+def edit_reply(request, pk):
+    """Let a resident edit their own reply."""
+    reply = own_reply(request, pk)
+    form = ReplyForm(request.POST if request.method == "POST" else None, instance=reply)
+    if request.method == "POST" and form.is_valid():
+        reply = form.save(commit=False)
+        reply.edited_at = timezone.now()
+        reply.save(update_fields=["body", "edited_at"])
+        return redirect(reply_url(reply))
+    context = {"form": form, "heading": "Edit reply", "cancel_url": reply_url(reply)}
+    return render(request, "community/edit_post.html", context)
+
+
+@never_cache
+@login_required
+def delete_reply(request, pk):
+    """Let a resident remove their own reply."""
+    reply = own_reply(request, pk)
+    if request.method == "POST":
+        # Hidden rather than deleted, so the board can still review it in the admin.
+        reply.is_hidden = True
+        reply.save(update_fields=["is_hidden"])
+        return redirect("topic_detail", pk=reply.topic_id)
+    context = {"heading": "Delete reply", "item": reply.body, "blocked": False, "cancel_url": reply_url(reply)}
+    return render(request, "community/confirm_delete.html", context)
