@@ -72,6 +72,9 @@ AUTH_PASSWORD_VALIDATORS = [
         "NumericPasswordValidator",
     )
 ]
+# Resident discussion limits per account per hour (board members are exempt), to contain spam from a misused account.
+DISCUSSION_TOPICS_PER_HOUR = 5
+DISCUSSION_REPLIES_PER_HOUR = 30
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "resident_home"
 LOGOUT_REDIRECT_URL = "home"

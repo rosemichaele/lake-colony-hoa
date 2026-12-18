@@ -4,6 +4,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 from pathlib import Path
 
+from django.conf import settings
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.paginator import Paginator
@@ -237,11 +238,29 @@ def new_topic(request):
     """Display and process the form for starting a new resident discussion topic."""
     form = TopicForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
-        topic = form.save(commit=False)
-        topic.author = request.user
-        topic.save()
-        return redirect("topic_detail", pk=topic.pk)
+        error = posting_limit_error(request.user, Topic, settings.DISCUSSION_TOPICS_PER_HOUR, "topics")
+        if error:
+            form.add_error(None, error)
+        else:
+            topic = form.save(commit=False)
+            topic.author = request.user
+            topic.save()
+            return redirect("topic_detail", pk=topic.pk)
     return render(request, "community/new_topic.html", {"form": form})
+
+
+def posting_limit_error(user, model, limit, noun):
+    """Return an error message if a resident has posted too much in the last hour, otherwise None.
+
+    Counts hidden posts too, so a resident whose spam was hidden cannot simply post more. Board members (staff) are
+    not limited.
+    """
+    if user.is_staff:
+        return None
+    since = timezone.now() - timedelta(hours=1)
+    if model.objects.filter(author=user, created_at__gte=since).count() < limit:
+        return None
+    return f"You can post up to {limit} {noun} an hour. Please try again later."
 
 
 @never_cache
@@ -254,7 +273,12 @@ def topic_detail(request, pk):
     if request.method == "POST":
         if topic.is_locked:
             return redirect("topic_detail", pk=topic.pk)
-        if form.is_valid():
+        error = form.is_valid() and posting_limit_error(
+            request.user, Reply, settings.DISCUSSION_REPLIES_PER_HOUR, "replies"
+        )
+        if error:
+            form.add_error(None, error)
+        elif form.is_valid():
             with transaction.atomic():
                 topic = get_object_or_404(Topic.objects.select_for_update(), pk=pk, is_hidden=False)
                 if not topic.is_locked:
