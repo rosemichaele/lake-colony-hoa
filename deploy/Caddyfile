@@ -1,6 +1,7 @@
-# /etc/caddy/Caddyfile — replace example.org with the real domain.
-# Caddy obtains and renews the HTTPS certificate automatically.
-example.org {
+# /etc/caddy/Caddyfile — the live config, copied to the server as is (docs/deployment.md, section 8.2).
+# Caddy obtains and renews the HTTPS certificates automatically.
+# Production moves to lakecolonyhoa.com later (section 8.5).
+new.lakecolonyhoa.com {
 	encode gzip
 
 	# Public static assets only (collectstatic output). Private documents are NEVER served from here.
@@ -15,9 +16,11 @@ example.org {
 	}
 }
 
-# Staging (pull request previews), served by lakecolony-staging.service. Remove this block if you don't use staging.
-staging.example.org {
+# Staging (a copy of main, deployed before production), served by lakecolony-staging.service.
+staging.lakecolonyhoa.com {
 	encode gzip
+	# Keep test sites out of search engines.
+	header X-Robots-Tag "noindex, nofollow"
 
 	handle_path /static/* {
 		root * /srv/lakecolony-staging/var/static
@@ -26,5 +29,21 @@ staging.example.org {
 
 	handle {
 		reverse_proxy 127.0.0.1:8001
+	}
+}
+
+# Review site (pull requests labeled deploy-review, rebuilt from an empty database on every deploy), served by
+# lakecolony-review.service.
+review.lakecolonyhoa.com {
+	encode gzip
+	header X-Robots-Tag "noindex, nofollow"
+
+	handle_path /static/* {
+		root * /srv/lakecolony-review/var/static
+		file_server
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:8002
 	}
 }

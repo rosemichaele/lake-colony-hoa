@@ -1,0 +1,62 @@
+name: Deploy to one target
+
+# Called by deploy.yml for each target; not run on its own. The job uses the target's GitHub environment, so it gets
+# that environment's secrets (its own SSH key) and waits for any approval the environment requires (production).
+on:
+  workflow_call:
+    inputs:
+      target:
+        type: string
+        required: true
+      sha:
+        type: string
+        required: true
+      require-main-head:
+        description: Skip the deploy if main has moved on since this run started (an approval came in late).
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.target }}
+    # One deploy per target at a time; a newer one waits instead of interrupting a running deploy.
+    concurrency:
+      group: deploy-${{ inputs.target }}
+      cancel-in-progress: false
+    steps:
+      - name: Check the commit is still the newest on main
+        id: head
+        if: inputs.require-main-head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          head="$(gh api "repos/$REPO/commits/main" --jq .sha)"
+          if [ "$head" != "$SHA" ]; then
+            echo "::warning::main has moved on to $head, so $SHA is not deployed to ${{ inputs.target }}. Approve the newer run instead."
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy over SSH
+        if: steps.head.outputs.stale != 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # The key's forced command on the server picks the target and runs: lakecolony-deploy <target> "$SHA"
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes -o ConnectTimeout=15 \
+            "$DEPLOY_USER@$DEPLOY_HOST" "$SHA" </dev/null

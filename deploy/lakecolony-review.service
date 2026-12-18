@@ -1,0 +1,20 @@
+[Unit]
+Description=Lake Colony HOA review site (gunicorn)
+After=network.target
+
+[Service]
+User=lakecolony-review
+Group=lakecolony-review
+WorkingDirectory=/srv/lakecolony-review/app
+EnvironmentFile=/etc/lakecolony-review.env
+# Bind to localhost only: the app trusts X-Forwarded-Proto, so it must never be reachable directly.
+ExecStart=/srv/lakecolony-review/app/.venv/bin/gunicorn lakecolony.wsgi:application --bind 127.0.0.1:8002 --workers 1
+Restart=on-failure
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/srv/lakecolony-review/var
+
+[Install]
+WantedBy=multi-user.target
