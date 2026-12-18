@@ -110,7 +110,7 @@ def signup_letters_response(request, properties, notices=()):
     )
 
 
-@admin.action(description="Generate new signup codes for selected properties")
+@admin.action(description="Generate new signup codes for selected properties", permissions=["change"])
 def regenerate_signup_codes(modeladmin, request, queryset):
     """Replace the signup code of each selected property so any previously shared code stops working."""
     updated, failed = 0, []
@@ -135,15 +135,20 @@ def print_signup_letters(modeladmin, request, queryset):
 
 @admin.action(description="Move out: deactivate current residents and issue new codes", permissions=["change"])
 def move_out(modeladmin, request, queryset):
-    """Handle a change of household: retire current residents, replace the code, and print a new letter.
+    """Handle a change of household: retire its residents, replace the code, and print a new letter.
 
-    The first submission shows a confirmation page listing the accounts that will be deactivated. On confirmation,
-    each current resident is marked moved out and their account deactivated, except staff accounts (including the
-    admin doing this), which are only marked moved out so nobody loses admin access by accident.
+    The first submission shows a confirmation page listing the residents who will be moved out. On confirmation,
+    every resident without a moved-out date is marked moved out and, if still active, deactivated. Staff accounts
+    (including the admin doing this) are only marked moved out, so nobody loses admin access by accident.
     """
-    properties = list(queryset)
-    residents = list(Resident.objects.current().filter(property__in=properties).select_related("user", "property"))
+
+    def residents_of(properties):
+        """Return the residents of the given properties who have not yet been marked moved out."""
+        residents = Resident.objects.filter(property__in=properties, moved_out_at__isnull=True)
+        return list(residents.select_related("user", "property"))
+
     if request.POST.get("confirm") != "yes":
+        properties = list(queryset)
         return render(
             request,
             "admin/community/property/move_out_confirmation.html",
@@ -152,30 +157,35 @@ def move_out(modeladmin, request, queryset):
                 "title": "Move out households",
                 "opts": modeladmin.model._meta,
                 "properties": properties,
-                "residents": residents,
+                "residents": residents_of(properties),
                 "action_checkbox_name": helpers.ACTION_CHECKBOX_NAME,
             },
         )
 
     now = timezone.now()
-    notices, kept_active = [], []
+    deactivated, kept_active = 0, []
     with transaction.atomic():
-        for resident in residents:
+        # Lock the properties first, as signup does, and read their residents inside the same transaction so an
+        # account created just before the move-out is included rather than left active with the old code.
+        properties = list(Property.objects.select_for_update().filter(pk__in=queryset.values("pk")))
+        for resident in residents_of(properties):
             resident.moved_out_at = now
             resident.save(update_fields=["moved_out_at"])
             user = resident.user
+            if not user.is_active:
+                continue
             if user.is_staff or user.is_superuser or user.pk == request.user.pk:
                 kept_active.append(user.get_username())
                 continue
             user.is_active = False
             user.save(update_fields=["is_active"])
+            deactivated += 1
         failed = [str(prop) for prop in properties if not assign_new_signup_code(prop)]
 
-    deactivated = len(residents) - len(kept_active)
-    notices.append(
+    notices = [
         f"Moved out {len(properties)} household{'s' if len(properties) != 1 else ''}: "
         f"deactivated {deactivated} account{'s' if deactivated != 1 else ''} and issued new codes."
-    )
+    ]
     if kept_active:
         notices.append(
             f"Staff accounts were marked moved out but left active: {', '.join(kept_active)}. "

@@ -9,12 +9,13 @@ site itself: open **Properties** and click **How to manage residents** at the to
   **household code**.
 - **Residents** are the people who have accounts on the site. Every resident account is linked to one property.
 - **Household codes** let residents create their own accounts. The HOA mails each home a letter with its code. Anyone
-  living there goes to the site's **Create an account** page and enters their address and the code, and their new
-  account is linked to that home automatically.
+  living there goes to the site's **Create an account** page and enters their address, the code, their name and an
+  email address. Their new account is linked to that home automatically.
 
 A code belongs to the home, not to a person. Everyone in a household uses the same code, and each person makes their
-own account, up to **6 accounts per home**. The code is only checked when someone signs up. After that, residents
-sign in with their own username and password, so changing a code never locks anyone out.
+own account, up to **6 accounts per home**. Each account needs its own email address: two accounts can't share
+one. The code is only checked when someone signs up. After that, residents sign in with their own username and
+password, so changing a code never locks anyone out.
 
 Codes are 8 letters and numbers, printed like `ABCD-EFGH`. They leave out characters that are easy to confuse (0
 and O, 1 and I and L). When residents type a code, dashes, spaces and capital letters don't matter.
@@ -66,8 +67,8 @@ Use **Move out**:
 
 What Move out does:
 
-- Marks each current resident at the home as **moved out**, with today's date. The record is kept, so the property
-  still shows who used to live there.
+- Marks every resident at the home as **moved out**, with today's date, including anyone whose account was already
+  inactive. The record is kept, so the property still shows who used to live there.
 - **Deactivates** their accounts: they can no longer sign in. Their discussion posts stay on the site.
 - Replaces the home's household code, so the old household can't make new accounts with the code they still have.
 

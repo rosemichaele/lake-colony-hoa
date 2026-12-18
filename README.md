@@ -53,7 +53,7 @@ For properties, household codes, resident accounts and move-outs, see the board'
 | Homepage | Open the existing entry and edit the heading, introduction, neighborhood information, reminders, or contact details. |
 | Events | Enter a date, optional Eastern time, location, and description. Select **Is published** to show the event on the public calendar and, when upcoming, on the homepage. |
 | Properties | The homes in Lake Colony, each with a household code. Print signup letters, issue new codes, and use **Move out** when a home changes hands. Load addresses with `python manage.py import_properties <csv>` (columns `house_number`, `street`, and optional `lot`, `parcel_id`, `notes`). |
-| Users | Residents create their own accounts at `/signup/` with their address and household code, and each account is linked to its home. You can still create an account in admin and link it to a property in its **Resident** section. For forgotten passwords, reset the password in admin. Clear **Active** to revoke access. Usernames appear alongside discussion posts. |
+| Users | Residents create their own accounts at `/signup/` with their address, household code and email address, and each account is linked to its home. You can still create an account in admin and link it to a property in its **Resident** section. For forgotten passwords, reset the password in admin. Clear **Active** to revoke access. Usernames appear alongside discussion posts. |
 | Documents | Upload a supported file, add a title and optional description, and select **Is published** to share it with residents. Clear **Is published** to withdraw access immediately. |
 | Topics and replies | Hide items to remove them from the portal, restore them if needed, or lock a topic to close replies. |
 

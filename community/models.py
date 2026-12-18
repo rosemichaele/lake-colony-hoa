@@ -57,7 +57,12 @@ class Property(models.Model):
         verbose_name_plural = "properties"
         ordering = ["street", "house_number"]
         constraints = [
-            models.UniqueConstraint(Lower("street"), "house_number", name="unique_property_address"),
+            models.UniqueConstraint(
+                Lower("street"),
+                "house_number",
+                name="unique_property_address",
+                violation_error_message="A property with this address already exists.",
+            ),
         ]
 
     def __str__(self):
@@ -65,12 +70,21 @@ class Property(models.Model):
 
     def save(self, *args, **kwargs):
         """Normalize the address and signup code before saving."""
+        self.normalize()
+        super().save(*args, **kwargs)
+
+    def clean(self):
+        """Normalize before validation, so uniqueness checks see the address that will actually be saved."""
+        super().clean()
+        self.normalize()
+
+    def normalize(self):
+        """Tidy the address, signup code and parcel ID into their stored forms."""
         self.house_number = normalize_house_number(self.house_number)
         self.street = " ".join(self.street.split())
         self.signup_code = normalize_signup_code(self.signup_code)
         # A blank parcel ID must be NULL, not "", or a second property without one breaks the unique constraint.
         self.parcel_id = (self.parcel_id or "").strip() or None
-        super().save(*args, **kwargs)
 
     @property
     def formatted_signup_code(self):

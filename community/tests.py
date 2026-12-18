@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.contrib.staticfiles.storage import StaticFilesStorage
 from django.core import mail
 from django.core.files.base import ContentFile
@@ -263,6 +264,7 @@ class HouseholdSignupTests(TestCase):
             "role": "owner",
             "first_name": "Pat",
             "last_name": "Neighbor",
+            "email": "Pat.Neighbor@Example.COM",
             "username": "pat",
             "password1": "a-long-test-password-1",
             "password2": "a-long-test-password-1",
@@ -276,6 +278,7 @@ class HouseholdSignupTests(TestCase):
         resident = Resident.objects.get(user__username="pat")
         self.assertEqual(resident.property, self.home)
         self.assertEqual(resident.role, Resident.Role.OWNER)
+        self.assertEqual(resident.user.email, "Pat.Neighbor@example.com")
         self.assertContains(self.client.get(reverse("resident_home")), "12 Lake Colony Drive")
 
     def test_wrong_code_unknown_or_inactive_address_give_the_same_error(self):
@@ -288,6 +291,23 @@ class HouseholdSignupTests(TestCase):
                 response = self.client.post(reverse("signup"), self.signup_data(**overrides))
                 self.assertEqual(response.status_code, 200)
                 self.assertContains(response, "match our records")
+        self.assertFalse(get_user_model().objects.filter(username="pat").exists())
+
+    def test_email_is_required_valid_and_unused(self):
+        for overrides, message in (
+            ({"email": ""}, "This field is required."),
+            ({"email": "not-an-email"}, "Enter a valid email address."),
+        ):
+            with self.subTest(**overrides):
+                self.assertContains(self.client.post(reverse("signup"), self.signup_data(**overrides)), message)
+
+        get_user_model().objects.create_user("existing", email="pat.neighbor@EXAMPLE.com")
+        response = self.client.post(reverse("signup"), self.signup_data())
+        self.assertContains(response, "An account already uses this email address.")
+        # With the wrong code, the form says nothing about the email, so it cannot be used to look up accounts.
+        response = self.client.post(reverse("signup"), self.signup_data(signup_code="ABCD2346"))
+        self.assertContains(response, "match our records")
+        self.assertNotContains(response, "already uses this email")
         self.assertFalse(get_user_model().objects.filter(username="pat").exists())
 
     def test_street_choices_only_list_active_properties(self):
@@ -312,19 +332,24 @@ class HouseholdSignupTests(TestCase):
         self.assertRedirects(self.client.post(reverse("signup"), self.signup_data()), reverse("resident_home"))
 
     def test_save_rechecks_property_that_filled_or_closed_after_validation(self):
-        for change in ("fill", "deactivate"):
+        for change in ("fill", "deactivate", "new-code", "email-taken"):
             with self.subTest(change=change):
                 Resident.objects.filter(property=self.home).delete()
+                Property.objects.filter(pk=self.home.pk).update(is_active=True, signup_code="ABCD2345")
                 form = ResidentSignupForm(self.signup_data(username=f"late-{change}"))
                 self.assertTrue(form.is_valid())
                 if change == "fill":
                     for index in range(MAX_ACCOUNTS_PER_PROPERTY):
                         user = get_user_model().objects.create_user(f"racer{index}")
                         Resident.objects.create(user=user, property=self.home)
-                else:
+                elif change == "deactivate":
                     Property.objects.filter(pk=self.home.pk).update(is_active=False)
+                elif change == "new-code":
+                    Property.objects.filter(pk=self.home.pk).update(signup_code="NEWC0DE2")
+                else:
+                    get_user_model().objects.create_user("quick", email="pat.neighbor@example.com")
                 self.assertIsNone(form.save())
-                self.assertTrue(form.non_field_errors())
+                self.assertTrue(form.errors["email" if change == "email-taken" else "__all__"])
                 self.assertFalse(get_user_model().objects.filter(username=f"late-{change}").exists())
 
     def test_signed_in_users_are_redirected(self):
@@ -369,12 +394,15 @@ class PropertyAdminTests(TestCase):
     def test_move_out_confirms_then_retires_residents_and_issues_new_code(self):
         leaving = get_user_model().objects.create_user("leaving", first_name="Lee", last_name="Ving")
         Resident.objects.create(user=leaving, property=self.home)
+        disabled = get_user_model().objects.create_user("disabled", is_active=False)
+        Resident.objects.create(user=disabled, property=self.home)
         Resident.objects.create(user=self.admin, property=self.home)
 
         response = self.run_action("move_out")
-        self.assertContains(response, "Accounts that will be deactivated")
+        self.assertContains(response, "Residents who will be moved out")
         self.assertContains(response, "Lee Ving (leaving)")
         self.assertContains(response, "staff account")
+        self.assertContains(response, "account already inactive")
         leaving.refresh_from_db()
         self.assertTrue(leaving.is_active)
         self.assertEqual(Resident.objects.current().filter(property=self.home).count(), 2)
@@ -393,6 +421,30 @@ class PropertyAdminTests(TestCase):
         self.assertFalse(Resident.objects.filter(property=self.home, moved_out_at__isnull=True).exists())
         self.assertNotEqual(self.home.signup_code, "ABCD2345")
         self.assertContains(response, self.home.formatted_signup_code)
+
+    def test_regenerating_codes_requires_change_permission(self):
+        viewer = get_user_model().objects.create_user("viewer", is_staff=True)
+        viewer.user_permissions.add(Permission.objects.get(codename="view_property"))
+        self.client.force_login(viewer)
+        self.run_action("regenerate_signup_codes")
+        self.run_action("move_out")
+        self.home.refresh_from_db()
+        self.assertEqual(self.home.signup_code, "ABCD2345")
+
+    def test_admin_rejects_an_address_that_differs_only_in_spacing(self):
+        response = self.client.post(
+            reverse("admin:community_property_add"),
+            {
+                "house_number": " 12 ",
+                "street": "lake   colony  drive",
+                "is_active": "on",
+                "residents-TOTAL_FORMS": "0",
+                "residents-INITIAL_FORMS": "0",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "A property with this address already exists.")
+        self.assertEqual(Property.objects.count(), 1)
 
     def test_regenerate_reports_properties_it_could_not_update(self):
         Property.objects.create(house_number="14", street="Lake Colony Drive", signup_code="TAKEN234")

@@ -8,18 +8,18 @@
 </div>
 {% endblock %}
 {% block content %}
-<p>Use this when a home has new occupants. For each property below, the current residents are marked moved out, their accounts are deactivated so they can no longer sign in, and a new household code is issued. Their discussion posts stay. You'll then see the new signup letter to print. <a href="{% url 'admin:community_property_guide' %}#a-home-is-sold-or-has-new-tenants">More about moving out</a>.</p>
+<p>Use this when a home has new occupants. For each property below, its residents are marked moved out, their accounts are deactivated so they can no longer sign in, and a new household code is issued. Their discussion posts stay. You'll then see the new signup letter to print. <a href="{% url 'admin:community_property_guide' %}#a-home-is-sold-or-has-new-tenants">More about moving out</a>.</p>
 <h2>Properties</h2>
 <ul>{% for property in properties %}<li>{{ property }}</li>{% endfor %}</ul>
-<h2>Accounts that will be deactivated</h2>
+<h2>Residents who will be moved out</h2>
 {% if residents %}
 <ul>
   {% for resident in residents %}
-  <li>{{ resident.user.get_full_name|default:resident.user.get_username }} ({{ resident.user.get_username }}), {{ resident.property }}{% if resident.user.is_staff or resident.user.is_superuser %} — staff account: will be marked moved out but left active{% endif %}</li>
+  <li>{{ resident.user.get_full_name|default:resident.user.get_username }} ({{ resident.user.get_username }}), {{ resident.property }}{% if not resident.user.is_active %} — account already inactive{% elif resident.user.is_staff or resident.user.is_superuser %} — staff account: will be marked moved out but left active{% else %} — account will be deactivated{% endif %}</li>
   {% endfor %}
 </ul>
 {% else %}
-<p>None. These properties have no current residents.</p>
+<p>None. These properties have no residents on record.</p>
 {% endif %}
 <form method="post">
   {% csrf_token %}
