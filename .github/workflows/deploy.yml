@@ -1,8 +1,11 @@
 name: Deploy
 
-# After CI passes: pushes to main deploy to production, and open pull requests from this repository that carry the
-# "deploy-staging" label deploy to staging (the most recent one wins). The workflow sends only the commit SHA over
-# SSH; the server fetches that commit from GitHub itself.
+# After CI passes:
+# - a push to main (merging a pull request) deploys to staging, then to production once someone approves the
+#   production environment's deployment (a required reviewer, set in the repository settings);
+# - an open pull request from this repository with the "deploy-review" label deploys to the review site, which starts
+#   from an empty database with a known admin account on every deploy.
+# The workflow sends only the commit SHA over SSH; the server fetches that commit from GitHub itself.
 # Server and GitHub setup: docs/deployment.md, "Automatic deploys".
 #
 # This file always runs from main (workflow_run), so a pull request cannot change how it deploys.
@@ -14,10 +17,10 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: Where to deploy
+        description: Where to deploy ("release" = staging, then production after approval)
         type: choice
-        options: [production, staging]
-        default: production
+        options: [release, production, staging, review]
+        default: release
       sha:
         description: Full commit SHA (leave empty for the head of the branch selected above)
         required: false
@@ -32,7 +35,9 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
-      target: ${{ steps.plan.outputs.target }}
+      staging: ${{ steps.plan.outputs.staging }}
+      production: ${{ steps.plan.outputs.production }}
+      review: ${{ steps.plan.outputs.review }}
       sha: ${{ steps.plan.outputs.sha }}
     steps:
       - id: plan
@@ -48,13 +53,18 @@ jobs:
           RUN_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
           RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
-          LABEL: deploy-staging
+          LABEL: deploy-review
         run: |
-          target=""
+          staging=false production=false review=false
           sha="$RUN_SHA"
           if [ "$EVENT" = workflow_dispatch ]; then
-            target="$INPUT_TARGET"
             sha="$INPUT_SHA"
+            case "$INPUT_TARGET" in
+              release) staging=true production=true ;;
+              production) production=true ;;
+              staging) staging=true ;;
+              review) review=true ;;
+            esac
           elif [ "$RUN_CONCLUSION" != success ]; then
             echo "CI did not succeed ($RUN_CONCLUSION); not deploying."
           elif [ "$RUN_REPO" != "$REPO" ]; then
@@ -64,46 +74,58 @@ jobs:
             # A run whose jobs were all skipped (e.g. CI on an unrelated label) still concludes "success".
             echo "Not every CI job passed in run $RUN_ID (skipped jobs do not count); not deploying."
           elif [ "$RUN_EVENT" = push ] && [ "$RUN_BRANCH" = main ]; then
-            target=production
+            staging=true production=true
           elif [ "$RUN_EVENT" = pull_request ]; then
             # Look up the open PRs whose head is this commit and read their labels now, so adding or removing the
             # label is always respected.
             prs="$(gh api "repos/$REPO/commits/$RUN_SHA/pulls" --jq "[.[] | select(.state == \"open\" and .head.sha == \"$RUN_SHA\" and .head.repo.full_name == \"$REPO\") | select(any(.labels[]; .name == \"$LABEL\")) | .number | tostring] | join(\", #\")")"
             if [ -n "$prs" ]; then
-              target=staging
+              review=true
               echo "PR #$prs has the $LABEL label."
             else
               echo "No open PR for $RUN_SHA has the $LABEL label; not deploying."
             fi
           fi
-          echo "target=$target" >> "$GITHUB_OUTPUT"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          [ -z "$target" ] || echo "Deploying $sha to $target."
+          {
+            echo "staging=$staging"
+            echo "production=$production"
+            echo "review=$review"
+            echo "sha=$sha"
+          } >> "$GITHUB_OUTPUT"
+          echo "Deploying $sha: staging=$staging production=$production review=$review"
 
-  deploy:
+  staging:
     needs: plan
-    if: needs.plan.outputs.target != ''
-    runs-on: ubuntu-latest
-    # Each target is a GitHub environment with its own secrets (and its own server key).
-    environment: ${{ needs.plan.outputs.target }}
-    # One deploy per target at a time; a newer one waits instead of interrupting a running deploy.
-    concurrency:
-      group: deploy-${{ needs.plan.outputs.target }}
-      cancel-in-progress: false
-    steps:
-      - name: Deploy over SSH
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          SHA: ${{ needs.plan.outputs.sha }}
-        run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          # The key's forced command on the server picks the target and runs: lakecolony-deploy <target> "$SHA"
-          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            -o BatchMode=yes -o ConnectTimeout=15 \
-            "$DEPLOY_USER@$DEPLOY_HOST" "$SHA" </dev/null
+    if: needs.plan.outputs.staging == 'true'
+    uses: ./.github/workflows/deploy-target.yml
+    # A called workflow gets no secrets unless passed; its job then reads the target environment's own.
+    secrets: inherit
+    with:
+      target: staging
+      sha: ${{ needs.plan.outputs.sha }}
+      require-main-head: ${{ needs.plan.outputs.production == 'true' }}
+
+  # Waits for approval of the production environment. In a release it runs only after staging deployed successfully,
+  # and skips itself if main has moved on by the time it is approved, so a late approval never deploys an older commit.
+  production:
+    needs: [plan, staging]
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.production == 'true' &&
+      (needs.plan.outputs.staging != 'true' || needs.staging.result == 'success') }}
+    uses: ./.github/workflows/deploy-target.yml
+    # A called workflow gets no secrets unless passed; its job then reads the target environment's own.
+    secrets: inherit
+    with:
+      target: production
+      sha: ${{ needs.plan.outputs.sha }}
+      require-main-head: ${{ needs.plan.outputs.staging == 'true' }}
+
+  review:
+    needs: plan
+    if: needs.plan.outputs.review == 'true'
+    uses: ./.github/workflows/deploy-target.yml
+    # A called workflow gets no secrets unless passed; its job then reads the target environment's own.
+    secrets: inherit
+    with:
+      target: review
+      sha: ${{ needs.plan.outputs.sha }}
