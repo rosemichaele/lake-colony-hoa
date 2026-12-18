@@ -70,18 +70,19 @@ styles and images from the site itself. If you add a third-party embed or script
 
 ## 4. Run it
 
-Copy the Caddyfile and edit the copy (not the tracked file, so later `git pull`s stay clean), setting your domain:
+`deploy/Caddyfile` holds our real hostnames, so it is copied as is. It also has the staging and review sites
+(section 7); Caddy serves those as soon as their DNS records exist. On a server for a different domain, change the
+hostnames in the repository first.
 
 ```sh
 sudo cp deploy/lakecolony.service /etc/systemd/system/
 sudo cp deploy/Caddyfile /etc/caddy/Caddyfile
-sudo nano /etc/caddy/Caddyfile     # replace example.org with your domain
 sudo systemctl daemon-reload
 sudo systemctl enable --now lakecolony
 sudo systemctl reload caddy
 ```
 
-Visit `https://your-domain/`. Check logs with `journalctl -u lakecolony -f`.
+Visit `https://new.lakecolonyhoa.com/`. Check logs with `journalctl -u lakecolony -f`.
 
 Why these choices:
 
@@ -239,8 +240,8 @@ cp /srv/lakecolony/app/deploy/lakecolony-staging.service /etc/systemd/system/
 systemctl daemon-reload && systemctl enable lakecolony-staging
 ```
 
-Add the staging block from `deploy/Caddyfile` to `/etc/caddy/Caddyfile` with your staging hostname, then
-`systemctl reload caddy`. The service starts on the first staging deploy. After that, create a staging admin:
+`deploy/Caddyfile` already serves `staging.lakecolonyhoa.com`; if the server's copy is older, update it (section
+8.2). The service starts on the first staging deploy. After that, create a staging admin:
 
 ```sh
 cd /srv/lakecolony-staging/app && sudo -u lakecolony-staging bash -c \
@@ -274,9 +275,8 @@ grep '^DJANGO_SUPERUSER_' /etc/lakecolony-review.env    # the testers' sign-in; 
 systemctl daemon-reload && systemctl enable lakecolony-review
 ```
 
-Take the review block from `deploy/Caddyfile` in this repository, not from the copy on the server, and add it to
-`/etc/caddy/Caddyfile` with `review.lakecolonyhoa.com`, then
-`caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && systemctl reload caddy`. The service starts on
+Install `deploy/Caddyfile` from this repository, which adds the `review.lakecolonyhoa.com` site (section 8.2;
+before it is on `main`, fetch it from the branch as above). The service starts on
 the first review deploy, which also creates the admin. That deploy needs the version of the deploy script that
 accepts the `review` target (section 7.1). To change the testers' credentials, edit
 `/etc/lakecolony-review.env`; the next review deploy uses them.
@@ -380,7 +380,7 @@ changes. From your machine, in the repository, after the change is merged:
 | `deploy/lakecolony.service` | `/etc/systemd/system/lakecolony.service` | `systemctl daemon-reload && systemctl restart lakecolony` |
 | `deploy/lakecolony-staging.service` | `/etc/systemd/system/lakecolony-staging.service` | `systemctl daemon-reload && systemctl restart lakecolony-staging` |
 | `deploy/lakecolony-review.service` | `/etc/systemd/system/lakecolony-review.service` | `systemctl daemon-reload && systemctl restart lakecolony-review` |
-| `deploy/Caddyfile` | `/etc/caddy/Caddyfile` (with our real hostnames, so edit rather than copy) | `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && systemctl reload caddy` |
+| `deploy/Caddyfile` | `/etc/caddy/Caddyfile` (copied as is; it holds the real hostnames) | `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && systemctl reload caddy` |
 | `deploy/lakecolony*.env.example` | `/etc/lakecolony.env`, `/etc/lakecolony-staging.env`, `/etc/lakecolony-review.env` (hold secrets; add new settings by hand) | restart the matching service |
 
 For the deploy script, the most common case:
@@ -389,6 +389,16 @@ For the deploy script, the most common case:
 git checkout main && git pull
 scp deploy/deploy.sh root@162.243.104.142:/usr/local/bin/lakecolony-deploy
 ssh root@162.243.104.142 'chown root:root /usr/local/bin/lakecolony-deploy && chmod 755 /usr/local/bin/lakecolony-deploy'
+```
+
+For the Caddyfile, copy it next to the live one, check the differences, then swap it in. If it fails validation,
+the old file is kept as `Caddyfile.bak`; copy it back and reload.
+
+```sh
+scp deploy/Caddyfile root@162.243.104.142:/etc/caddy/Caddyfile.new
+ssh root@162.243.104.142 'diff /etc/caddy/Caddyfile /etc/caddy/Caddyfile.new'
+ssh root@162.243.104.142 'cd /etc/caddy && cp Caddyfile Caddyfile.bak && mv Caddyfile.new Caddyfile &&
+  caddy validate --config Caddyfile --adapter caddyfile && systemctl reload caddy'
 ```
 
 Also managed by hand: `/etc/sudoers.d/lakecolony-deploy` and `/home/deploy/.ssh/authorized_keys` (section 7).
@@ -425,8 +435,9 @@ Encrypt (used by Caddy) may issue certificates; if a `CAA` record is ever added,
 
 1. In `/etc/lakecolony.env`, set `DJANGO_ALLOWED_HOSTS=lakecolonyhoa.com,www.lakecolonyhoa.com,new.lakecolonyhoa.com`.
    Keep `lakecolonyhoa.com` first: the deploy health check uses the first host.
-2. In `/etc/caddy/Caddyfile`, rename the production site to `lakecolonyhoa.com` and add
-   `www.lakecolonyhoa.com, new.lakecolonyhoa.com { redir https://lakecolonyhoa.com{uri} permanent }`.
+2. In `deploy/Caddyfile`, rename the production site to `lakecolonyhoa.com` and add
+   `www.lakecolonyhoa.com, new.lakecolonyhoa.com { redir https://lakecolonyhoa.com{uri} permanent }`. Merge that
+   change, then install it (section 8.2) in step 4, after DNS has moved.
 3. Lower the TTL of `@` in GoDaddy a day ahead, then change the `@` `A` record to the droplet's IP. `www` is a `CNAME`
    to `@`, so it follows. Do not touch `MX`.
 4. `systemctl restart lakecolony && systemctl reload caddy`, then watch `journalctl -u caddy` for the new
