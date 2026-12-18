@@ -255,23 +255,30 @@ again.
 
 Add a GoDaddy `A` record for `review` pointing at the droplet (section 8.4) first, so Caddy can get its certificate.
 
+The production checkout does not have these files until production has been deployed with them, and this site is set
+up before that deploy. Fetch them from GitHub. Before they are on `main`, replace `main` in the URL with the branch
+that contains them.
+
 ```sh
 adduser --system --group --home /srv/lakecolony-review lakecolony-review
 chmod 755 /srv/lakecolony-review
-cp /srv/lakecolony/app/deploy/lakecolony-review.env.example /etc/lakecolony-review.env
+base=https://raw.githubusercontent.com/rosemichaele/lake-colony-hoa/main/deploy
+curl -fsSL "$base/lakecolony-review.env.example" -o /etc/lakecolony-review.env
+curl -fsSL "$base/lakecolony-review.service" -o /etc/systemd/system/lakecolony-review.service
 KEY=$(python3 -c "import secrets; print(secrets.token_urlsafe(64))")
 PASS=$(python3 -c "import secrets; print(secrets.token_urlsafe(18))")
 sed -i "s|^DJANGO_SECRET_KEY=.*|DJANGO_SECRET_KEY=$KEY|; s|^DJANGO_ALLOWED_HOSTS=.*|DJANGO_ALLOWED_HOSTS=review.lakecolonyhoa.com|; s|^DJANGO_SUPERUSER_PASSWORD=.*|DJANGO_SUPERUSER_PASSWORD=$PASS|; s|^DJANGO_SUPERUSER_EMAIL=.*|DJANGO_SUPERUSER_EMAIL=reviewer@lakecolonyhoa.com|" /etc/lakecolony-review.env
 unset KEY PASS
 chown root:lakecolony-review /etc/lakecolony-review.env && chmod 640 /etc/lakecolony-review.env
 grep '^DJANGO_SUPERUSER_' /etc/lakecolony-review.env    # the testers' sign-in; share it only with them
-cp /srv/lakecolony/app/deploy/lakecolony-review.service /etc/systemd/system/
 systemctl daemon-reload && systemctl enable lakecolony-review
 ```
 
-Add the review block from `deploy/Caddyfile` to `/etc/caddy/Caddyfile` with `review.lakecolonyhoa.com`, then
+Take the review block from `deploy/Caddyfile` in this repository, not from the copy on the server, and add it to
+`/etc/caddy/Caddyfile` with `review.lakecolonyhoa.com`, then
 `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && systemctl reload caddy`. The service starts on
-the first review deploy, which also creates the admin. To change the testers' credentials, edit
+the first review deploy, which also creates the admin. That deploy needs the version of the deploy script that
+accepts the `review` target (section 7.1). To change the testers' credentials, edit
 `/etc/lakecolony-review.env`; the next review deploy uses them.
 
 The review site's sign-in is shared and the site is public, so keep only test data there, never production data or
