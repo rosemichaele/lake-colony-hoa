@@ -10,10 +10,9 @@
 #
 # Steps: fetch -> check the commit is allowed for the target -> backup (if the backups dir exists) -> checkout ->
 # pip install -> migrate -> collectstatic -> restart -> health check. If any step after the backup fails, the previous
-# release is checked out again (with the database restored from that backup if migrate applied anything) and the deploy
-# still exits non-zero. The first run turns an empty or non-git app
-# directory into a checkout and creates the virtualenv, so a new target only needs its user, env file, systemd unit
-# and Caddy site.
+# release is checked out again (with the database and documents restored from that backup if migrate applied anything)
+# and the deploy still exits non-zero. The first run turns an empty or non-git app directory into a checkout and
+# creates the virtualenv, so a new target only needs its user, env file, systemd unit and Caddy site.
 set -euo pipefail
 
 REPO_URL="${REPO_URL:-https://github.com/rosemichaele/lake-colony-hoa.git}"
@@ -170,6 +169,15 @@ if [ -n "$migrated" ]; then
     rm -f "$data_dir/db.sqlite3-journal" "$data_dir/db.sqlite3-wal" "$data_dir/db.sqlite3-shm"
     as_app cp "$backup_path/db.sqlite3" "$data_dir/db.sqlite3"
     chmod 600 "$data_dir/db.sqlite3"
+    # The restored database can list documents that were deleted or replaced after the snapshot, and their files were
+    # already removed on commit. Put those files back from the same snapshot. Extracting over the directory keeps files
+    # uploaded since then (they are not in the restored database; delete_orphaned_documents can remove them).
+    if [ -f "$backup_path/private-documents.tar.gz" ]; then
+      as_app tar -xzf "$backup_path/private-documents.tar.gz" -C "$data_dir" ||
+        echo "Warning: could not restore documents from $backup_path; documents deleted or replaced since then are missing." >&2
+    else
+      echo "Warning: no documents archive in $backup_path; documents deleted or replaced since then are missing." >&2
+    fi
   else
     echo "Warning: no backup from this deploy, so the database keeps any migrations the failed release applied." >&2
   fi
