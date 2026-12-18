@@ -60,8 +60,13 @@ sudo -u lakecolony bash -c 'set -a; . /etc/lakecolony.env; set +a; \
 
 If `/static/` files return 403 (Caddy cannot read them), static files from an older release were written with private permissions: run `chmod -R a+rX /srv/lakecolony/var/static`. Current releases set the right modes automatically.
 
-`check --deploy` will print warning `security.W004` (no `SECURE_HSTS_SECONDS`). It is only a warning and the command still succeeds.
-Once HTTPS works, consider enabling HSTS in `settings.py`; start with a short value, because browsers will refuse plain HTTP for that long.
+HSTS is on by default: after one visit, browsers refuse plain HTTP to the site's own hostname for a year (subdomains
+are not included). Caddy keeps HTTPS working, so this only matters if you ever stop serving the site over HTTPS. To
+turn it off or shorten it, set `DJANGO_HSTS_SECONDS` in the env file (`0` disables it) and restart the service.
+`check --deploy` may print warning `security.W005` (HSTS does not include subdomains); that is intentional.
+
+Every page also carries a `Content-Security-Policy` header (`community/middleware.py`) that only allows scripts,
+styles and images from the site itself. If you add a third-party embed or script, add its origin there.
 
 ## 4. Run it
 
