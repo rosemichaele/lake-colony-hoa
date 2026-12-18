@@ -1,0 +1,24 @@
+{% load static %}
+{% comment %}
+Standalone on purpose: this renders after something already went wrong, without a request context, so it must not
+depend on the site layout, URL reversing or the database.
+{% endcomment %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Something went wrong | Lake Colony HOA</title>
+  <link rel="icon" type="image/svg+xml" href="{% static 'community/favicon.svg' %}">
+  <link rel="stylesheet" href="{% static 'community/site.css' %}">
+</head>
+<body>
+  <main id="main">
+    <div class="wrap section-spacing reading">
+      <h1>Something went wrong</h1>
+      <p class="lede">The Lake Colony HOA website had a problem showing this page. Please try again in a few minutes.</p>
+      <p><a class="button" href="/">Go to the homepage</a></p>
+    </div>
+  </main>
+</body>
+</html>
