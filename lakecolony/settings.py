@@ -75,6 +75,21 @@ AUTH_PASSWORD_VALIDATORS = [
 # Resident discussion limits per account per hour (board members are exempt), to contain spam from a misused account.
 DISCUSSION_TOPICS_PER_HOUR = 5
 DISCUSSION_REPLIES_PER_HOUR = 30
+# Sign-in attempt limits (community/throttle.py), for the resident sign-in page and Django admin alike.
+AUTHENTICATION_BACKENDS = ["community.throttle.ThrottledModelBackend"]
+LOGIN_FAILURE_LIMIT_PER_USERNAME = 10
+LOGIN_FAILURE_LIMIT_PER_IP = 50
+LOGIN_LOCKOUT_SECONDS = 15 * 60
+# File-based so all gunicorn workers share the failure counts; DATA_DIR is the app's only writable directory.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": DATA_DIR / "cache",
+        # The default of 300 entries is culled by deleting a random third, so failures from many addresses could evict
+        # a username's count and reset its lockout. Entries are tiny files, so allow far more than any attack needs.
+        "OPTIONS": {"MAX_ENTRIES": 100_000},
+    }
+}
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "resident_home"
 LOGOUT_REDIRECT_URL = "home"

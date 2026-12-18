@@ -2,6 +2,7 @@ import markdown
 from django.conf import settings
 from django.contrib import admin, messages
 from django.contrib.admin import helpers
+from django.contrib.admin.forms import AdminAuthenticationForm
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin
 from django.db import IntegrityError, transaction
@@ -12,9 +13,16 @@ from django.utils import timezone
 from django.utils.safestring import mark_safe
 
 from .models import Document, Event, HomePage, Property, Reply, Resident, Topic, generate_signup_code
+from .throttle import ThrottledAuthenticationMixin
+
+
+class AdminLoginForm(ThrottledAuthenticationMixin, AdminAuthenticationForm):
+    """Django admin sign-in form with failed-attempt limits."""
+
 
 admin.site.site_header = "Lake Colony HOA administration"
 admin.site.site_title = "Lake Colony HOA"
+admin.site.login_form = AdminLoginForm
 
 User = get_user_model()
 

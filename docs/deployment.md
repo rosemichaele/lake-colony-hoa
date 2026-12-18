@@ -82,6 +82,9 @@ Why these choices:
 
 - gunicorn binds to `127.0.0.1` only. The app trusts Caddy's `X-Forwarded-Proto` header (`SECURE_PROXY_SSL_HEADER` in `settings.py`), which is only safe if nothing else can reach gunicorn directly.
 - Caddy serves only `/static/*`. Resident documents are never under a public path; they are served by Django views after an access check.
+- Sign-in is refused for 15 minutes after 10 failed attempts for one username, or 50 from one IP address, on both
+  `/login/` and `/admin/` (`community/throttle.py`). Counts live in `$DJANGO_DATA_DIR/cache/`. To unlock someone
+  early, run `sudo -u lakecolony rm -rf /srv/lakecolony/var/cache` (clears all counts; nothing else is stored there).
 
 ## 5. Backups
 
