@@ -1,0 +1,16 @@
+{% extends "community/base.html" %}
+{% block title %}Create a resident account | Lake Colony HOA{% endblock %}
+{% block main %}
+<div class="wrap section-spacing">
+  <div class="auth-panel panel">
+    <h1>Create a resident account</h1>
+    <p>Enter your Lake Colony address and the household code from the letter the HOA sent to your home. Everyone in your household can use the same code to make their own account.</p>
+    <form class="form" method="post" novalidate>
+      {% csrf_token %}
+      {{ form.as_div }}
+      <button type="submit" class="button">Create account</button>
+    </form>
+    <p>Already have an account? <a href="{% url 'login' %}">Sign in</a>. No code? <a href="{% url 'home' %}#contact">Contact the HOA</a>.</p>
+  </div>
+</div>
+{% endblock %}

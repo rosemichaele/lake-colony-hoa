@@ -1,6 +1,6 @@
 # Lake Colony HOA website
 
-A Django 5.2 scaffold for Lake Colony Community Inc. The homepage and calendar are public. Active accounts created by HOA administrators can access the resident portal, shared documents, and discussions.
+A Django 5.2 scaffold for Lake Colony Community Inc. The homepage and calendar are public. Residents create their own accounts with the household code the HOA mails to each home, and active accounts can access the resident portal, shared documents, and discussions.
 
 ## Run locally
 
@@ -14,6 +14,7 @@ export DJANGO_DEBUG=1
 mkdir -p var
 python manage.py migrate
 python manage.py createsuperuser
+python manage.py import_properties path/to/properties.csv  # optional: load neighborhood addresses
 python manage.py runserver
 ```
 
@@ -45,11 +46,14 @@ See [docs/deployment.md](docs/deployment.md) for running on a VPS with gunicorn,
 
 ## Manage the site
 
+For properties, household codes, resident accounts and move-outs, see the board's guide, [docs/managing-residents.md](docs/managing-residents.md). The same guide appears in Django admin as **How to manage residents** on the Properties and Users pages.
+
 | In Django admin | How to use it |
 | --- | --- |
 | Homepage | Open the existing entry and edit the heading, introduction, neighborhood information, reminders, or contact details. |
 | Events | Enter a date, optional Eastern time, location, and description. Select **Is published** to show the event on the public calendar and, when upcoming, on the homepage. |
-| Users | Create one non-staff account per resident. Set an initial password, share it securely, and have the resident change it in the portal. For forgotten passwords, reset the password in admin. Clear **Active** to revoke access. Usernames appear alongside discussion posts. |
+| Properties | The homes in Lake Colony, each with a household code. Print signup letters, issue new codes, and use **Move out** when a home changes hands. Load addresses with `python manage.py import_properties <csv>` (columns `house_number`, `street`, and optional `lot`, `parcel_id`, `notes`). |
+| Users | Residents create their own accounts at `/signup/` with their address, household code and email address, and each account is linked to its home. You can still create an account in admin and link it to a property in its **Resident** section. For forgotten passwords, reset the password in admin. Clear **Active** to revoke access. Usernames appear alongside discussion posts. |
 | Documents | Upload a supported file, add a title and optional description, and select **Is published** to share it with residents. Clear **Is published** to withdraw access immediately. |
 | Topics and replies | Hide items to remove them from the portal, restore them if needed, or lock a topic to close replies. |
 

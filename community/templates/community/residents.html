@@ -2,7 +2,7 @@
 {% block title %}Resident portal | Lake Colony HOA{% endblock %}
 {% block resident_content %}
 <h1>Resident portal</h1>
-<p class="lede">Signed in as {{ user.get_username }}.</p>
+<p class="lede">Signed in as {{ user.get_username }}{% if user.resident %} · {{ user.resident.property }}{% endif %}.</p>
 <div class="community-grid">
   <a class="panel card-link" href="{% url 'documents' %}"><h2>HOA documents <span aria-hidden="true">→</span></h2><p>Browse and download documents shared by the HOA.</p></a>
   <a class="panel card-link" href="{% url 'topics' %}"><h2>Discussions <span aria-hidden="true">→</span></h2><p>Read, join, or start a conversation with neighbors.</p></a>

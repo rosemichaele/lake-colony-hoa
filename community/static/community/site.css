@@ -222,7 +222,7 @@ h3 { font-size: 1.45rem; letter-spacing: -.02em; }
 .form { display: grid; justify-items: start; gap: 1rem; max-width: 43rem; }
 .form > div { width: 100%; }
 .form label { display: block; margin-bottom: .2rem; font-weight: 650; }
-.form textarea, .form input:not([type="hidden"]) { width: 100%; padding: .6rem .7rem; border: 1px solid #768d81; border-radius: .35rem; background: var(--white); color: var(--ink); font: inherit; }
+.form textarea, .form select, .form input:not([type="hidden"]) { width: 100%; padding: .6rem .7rem; border: 1px solid #768d81; border-radius: .35rem; background: var(--white); color: var(--ink); font: inherit; }
 .form textarea { resize: vertical; }
 .form .helptext { color: var(--muted); font-size: .875rem; }
 .form .helptext ul { margin-block: .3rem 0; padding-left: 1.35rem; }

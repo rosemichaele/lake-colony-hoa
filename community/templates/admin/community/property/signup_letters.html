@@ -1,0 +1,40 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Signup letters | Lake Colony HOA</title>
+  <script src="{% static 'community/print.js' %}" defer></script>
+  <style>
+    body { font: 12pt/1.5 Georgia, serif; color: #111; margin: 0; }
+    .toolbar { padding: 1rem; background: #eef3ef; font-family: system-ui, sans-serif; }
+    .letter { max-width: 6.5in; margin: 0 auto; padding: 1in 0; page-break-after: always; }
+    .letter:last-child { page-break-after: auto; }
+    .code { font: 700 20pt/1 ui-monospace, Menlo, monospace; letter-spacing: .15em; padding: .5rem 1rem; border: 2px solid #111; display: inline-block; }
+    @media print { .toolbar { display: none; } .letter { padding-top: .5in; } }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    {% for notice in notices %}<p>{{ notice }}</p>{% endfor %}
+    {{ properties|length }} letter{{ properties|length|pluralize }}.
+    <button type="button" data-print>Print</button>
+    <a href="{% url 'admin:community_property_changelist' %}">Back to properties</a>
+    {% if not properties %}No active properties were selected.{% endif %}
+  </div>
+  {% for property in properties %}
+  <section class="letter">
+    <p><strong>Lake Colony Community Inc.</strong></p>
+    <p>To the household at<br><strong>{{ property }}</strong></p>
+    <p>You can now create accounts on the Lake Colony resident portal to read HOA documents and join neighborhood discussions.</p>
+    <ol>
+      <li>Go to <strong>{{ signup_url }}</strong></li>
+      <li>Enter your house number and street exactly as shown above.</li>
+      <li>Enter your household code:</li>
+    </ol>
+    <p class="code">{{ property.formatted_signup_code }}</p>
+    <p>Each member of your household can create their own account with this code. Please keep it within your household; if you think it has been shared, contact the HOA board for a new one.</p>
+  </section>
+  {% endfor %}
+</body>
+</html>
