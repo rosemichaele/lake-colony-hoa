@@ -513,10 +513,10 @@ script checks it after every restart. To be alerted when the site goes down betw
    `https://new.lakecolonyhoa.com/healthz/` (the production host from section 8.1), default regions.
 2. On the new check's page, click **Create Uptime Alert** and add **Downtime** and **SSL Cert Expire** alerts (and,
    optionally, **Latency**), sent to your email or Slack.
-3. Open **Droplets → `lakecolony-test` → Insights → Create Resource Alert** and add alerts for **disk utilization
-   above 80%** and **memory utilization above 80%** over 5 or 10 minutes. A full disk takes the SQLite database, the
-   journal and the backups down together. Accounts with the newer **Alerts → Alert Rules → Create rule** page can
-   create the same two rules there.
+3. Open **Droplets → `lakecolony-test` → Insights → Create Resource Alert** (or **Alerts → Alert Rules → Create rule**)
+   and add alerts for **disk utilization above 80%** over 5 or 10 minutes and **available memory below 200 MiB**
+   (`memory_available` < 209,715,200 B) checked every 5 minutes. A full disk takes the SQLite database, the journal and
+   the backups down together.
 
 DigitalOcean renames these pages from time to time; if the menus differ, see its
 [Uptime](https://docs.digitalocean.com/products/uptime/how-to/create-checks/) and
