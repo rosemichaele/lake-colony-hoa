@@ -161,7 +161,7 @@ def signup(request):
         return redirect("resident_home")
     form = ResidentSignupForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid() and (user := form.save()):
-        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        login(request, user)
         return redirect("resident_home")
     return render(request, "community/signup.html", {"form": form})
 

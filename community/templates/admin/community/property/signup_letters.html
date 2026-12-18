@@ -1,8 +1,10 @@
+{% load static %}
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <title>Signup letters | Lake Colony HOA</title>
+  <script src="{% static 'community/print.js' %}" defer></script>
   <style>
     body { font: 12pt/1.5 Georgia, serif; color: #111; margin: 0; }
     .toolbar { padding: 1rem; background: #eef3ef; font-family: system-ui, sans-serif; }
@@ -16,7 +18,7 @@
   <div class="toolbar">
     {% for notice in notices %}<p>{{ notice }}</p>{% endfor %}
     {{ properties|length }} letter{{ properties|length|pluralize }}.
-    <button type="button" onclick="window.print()">Print</button>
+    <button type="button" data-print>Print</button>
     <a href="{% url 'admin:community_property_changelist' %}">Back to properties</a>
     {% if not properties %}No active properties were selected.{% endif %}
   </div>

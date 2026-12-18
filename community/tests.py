@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.backends import ModelBackend
 from django.contrib.auth.models import Permission
 from django.contrib.staticfiles.storage import StaticFilesStorage
 from django.core import mail
@@ -246,6 +247,10 @@ class ResidentPortalTests(TestCase):
         self.assertNotContains(self.client.get(reverse("topics")), "Pool")
 
 
+class OnlyConfiguredBackend(ModelBackend):
+    """Stand-in for a project-specific authentication backend in tests."""
+
+
 class HouseholdSignupTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -280,6 +285,12 @@ class HouseholdSignupTests(TestCase):
         self.assertEqual(resident.role, Resident.Role.OWNER)
         self.assertEqual(resident.user.email, "Pat.Neighbor@example.com")
         self.assertContains(self.client.get(reverse("resident_home")), "12 Lake Colony Drive")
+
+    @override_settings(AUTHENTICATION_BACKENDS=["community.tests.OnlyConfiguredBackend"])
+    def test_new_resident_stays_signed_in_with_the_configured_backend(self):
+        self.assertRedirects(self.client.post(reverse("signup"), self.signup_data()), reverse("resident_home"))
+        self.assertEqual(self.client.session["_auth_user_backend"], "community.tests.OnlyConfiguredBackend")
+        self.assertContains(self.client.get(reverse("resident_home")), "Signed in as pat")
 
     def test_wrong_code_unknown_or_inactive_address_give_the_same_error(self):
         for overrides in (
@@ -386,6 +397,9 @@ class PropertyAdminTests(TestCase):
         self.assertContains(response, "12 Lake Colony Drive")
         self.assertContains(response, "ABCD-2345")
         self.assertContains(response, "http://testserver/signup/")
+        self.assertContains(response, '<button type="button" data-print>Print</button>')
+        self.assertContains(response, "community/print.js")
+        self.assertNotContains(response, "onclick")
 
         self.run_action("regenerate_signup_codes")
         self.home.refresh_from_db()
