@@ -15,9 +15,11 @@ example.org {
 	}
 }
 
-# Staging (pull request previews), served by lakecolony-staging.service. Remove this block if you don't use staging.
+# Staging (a copy of main, deployed before production), served by lakecolony-staging.service.
 staging.example.org {
 	encode gzip
+	# Keep test sites out of search engines.
+	header X-Robots-Tag "noindex, nofollow"
 
 	handle_path /static/* {
 		root * /srv/lakecolony-staging/var/static
@@ -26,5 +28,21 @@ staging.example.org {
 
 	handle {
 		reverse_proxy 127.0.0.1:8001
+	}
+}
+
+# Review site (pull requests labeled deploy-review, rebuilt from an empty database on every deploy), served by
+# lakecolony-review.service.
+review.example.org {
+	encode gzip
+	header X-Robots-Tag "noindex, nofollow"
+
+	handle_path /static/* {
+		root * /srv/lakecolony-review/var/static
+		file_server
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:8002
 	}
 }

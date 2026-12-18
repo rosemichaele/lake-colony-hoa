@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# Deploy one commit of the public GitHub repository to production or staging on this server.
+# Deploy one commit of the public GitHub repository to production, staging or the review site on this server.
 #
-#   sudo lakecolony-deploy <production|staging> <40-character commit SHA>
+#   sudo lakecolony-deploy <production|staging|review> <40-character commit SHA>
+#
+# production and staging only deploy commits on main and keep their data. review deploys a commit from any branch of
+# the repository onto an empty site: every deploy deletes its database, documents and cache, then creates the admin
+# account from DJANGO_SUPERUSER_* in /etc/lakecolony-review.env.
 #
 # GitHub Actions calls this over SSH. Each target has its own deploy key whose forced command fixes the target
 # (docs/deployment.md, "Automatic deploys"). Install once, root-owned, so no commit can change what runs as root:
@@ -18,7 +22,7 @@ set -euo pipefail
 REPO_URL="${REPO_URL:-https://github.com/rosemichaele/lake-colony-hoa.git}"
 
 usage() {
-  echo "usage: lakecolony-deploy <production|staging> <commit-sha>" >&2
+  echo "usage: lakecolony-deploy <production|staging|review> <commit-sha>" >&2
   exit 2
 }
 
@@ -32,11 +36,16 @@ case "$target" in
     APP_ROOT=/srv/lakecolony-staging APP_USER=lakecolony-staging ENV_FILE=/etc/lakecolony-staging.env
     SERVICE=lakecolony-staging PORT=8001
     ;;
+  review)
+    APP_ROOT=/srv/lakecolony-review APP_USER=lakecolony-review ENV_FILE=/etc/lakecolony-review.env
+    SERVICE=lakecolony-review PORT=8002 FRESH=1
+    ;;
   *) usage ;;
 esac
 # Strict format: the SHA arrives from the SSH client and is passed to git.
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Commit must be a full 40-character lowercase SHA." >&2; usage; }
 
+FRESH="${FRESH:-}"
 APP_DIR="$APP_ROOT/app"
 BACKUP_DIR="$APP_ROOT/backups"
 
@@ -54,6 +63,14 @@ cd /
 # Settings from the target's env file (root-readable).
 data_dir="$(set -a; . "$ENV_FILE"; echo "${DJANGO_DATA_DIR:?DJANGO_DATA_DIR must be set in $ENV_FILE}")"
 host="$(set -a; . "$ENV_FILE"; echo "${DJANGO_ALLOWED_HOSTS:-localhost}" | cut -d, -f1)"
+if [ -n "$FRESH" ]; then
+  # Every deploy empties the data dir, so it must be this target's own directory and nothing above it.
+  [[ "$data_dir" == "$APP_ROOT"/?* && "$data_dir" != *..* && "$data_dir" != "$APP_DIR" && "$data_dir" != "$APP_DIR"/* ]] ||
+    { echo "Refusing: DJANGO_DATA_DIR ($data_dir) must be inside $APP_ROOT and outside $APP_DIR." >&2; exit 1; }
+  (set -a; . "$ENV_FILE"; [ -n "${DJANGO_SUPERUSER_USERNAME:-}" ] && [ -n "${DJANGO_SUPERUSER_PASSWORD:-}" ] &&
+    [ -n "${DJANGO_SUPERUSER_EMAIL:-}" ]) ||
+    { echo "Set DJANGO_SUPERUSER_USERNAME, _PASSWORD and _EMAIL in $ENV_FILE." >&2; exit 1; }
+fi
 
 as_app() { sudo -u "$APP_USER" -H -- "$@"; }
 git_app() { as_app git -C "$APP_DIR" "$@"; }
@@ -74,16 +91,22 @@ fi
 # Only the repository's own branches: commits from forks' pull requests are never fetched or deployable.
 git_app fetch --quiet --prune origin '+refs/heads/*:refs/remotes/origin/*'
 
-if [ "$target" = production ]; then
+if [ "$target" = production ] || [ "$target" = staging ]; then
   git_app merge-base --is-ancestor "$sha" origin/main 2>/dev/null ||
-    { echo "Refusing: $sha is not on main. Production only deploys commits from main." >&2; exit 1; }
+    { echo "Refusing: $sha is not on main. $target only deploys commits from main." >&2; exit 1; }
 else
   [ -n "$(git_app branch -r --contains "$sha" 2>/dev/null)" ] ||
     { echo "Refusing: $sha is not on any branch of $REPO_URL." >&2; exit 1; }
 fi
 
+if [ -n "$FRESH" ]; then
+  echo "==> Starting $target from an empty database"
+  systemctl stop "$SERVICE" 2>/dev/null || true
+  find "$data_dir" -mindepth 1 -delete
+fi
+
 backup_path=""
-if [ -d "$BACKUP_DIR" ] && [ -f "$data_dir/db.sqlite3" ] && [ -f "$APP_DIR/deploy/backup.sh" ]; then
+if [ -z "$FRESH" ] && [ -d "$BACKUP_DIR" ] && [ -f "$data_dir/db.sqlite3" ] && [ -f "$APP_DIR/deploy/backup.sh" ]; then
   echo "==> Backing up"
   backup_output="$(as_app env DJANGO_DATA_DIR="$data_dir" BACKUP_DIR="$BACKUP_DIR" bash "$APP_DIR/deploy/backup.sh")"
   echo "$backup_output"
@@ -134,6 +157,11 @@ release() {
   fi
   [ "$migrate_status" -eq 0 ] || return 1
   chmod 600 "$data_dir/db.sqlite3" || return 1
+  if [ -n "$FRESH" ]; then
+    echo "==> Creating the admin account"
+    # Django's createsuperuser reads DJANGO_SUPERUSER_USERNAME, _PASSWORD and _EMAIL from the env file.
+    run_app .venv/bin/python manage.py createsuperuser --noinput || return 1
+  fi
   run_app .venv/bin/python manage.py collectstatic --noinput || return 1
   run_app .venv/bin/python manage.py check --deploy || true  # warnings (e.g. HSTS) must not block a deploy
   # collectstatic skips unchanged files, so files written by older releases with private modes would stay unreadable
@@ -153,6 +181,11 @@ if release "$sha"; then
 fi
 
 echo "==> Deploy of $sha failed" >&2
+if [ -n "$FRESH" ]; then
+  # Nothing to protect: the review site holds only test data. Fix the branch and deploy again.
+  echo "$target is not rolled back and may be down. See: journalctl -u $SERVICE -n 50" >&2
+  exit 1
+fi
 if [ -z "$previous" ] || [ "$previous" = "$sha" ]; then
   echo "No earlier release to roll back to; the site may be down. See: journalctl -u $SERVICE -n 50" >&2
   exit 1
