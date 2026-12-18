@@ -101,6 +101,7 @@ jobs:
     with:
       target: staging
       sha: ${{ needs.plan.outputs.sha }}
+      require-main-head: ${{ needs.plan.outputs.production == 'true' }}
 
   # Waits for approval of the production environment. In a release it runs only after staging deployed successfully,
   # and skips itself if main has moved on by the time it is approved, so a late approval never deploys an older commit.

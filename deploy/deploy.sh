@@ -64,9 +64,13 @@ cd /
 data_dir="$(set -a; . "$ENV_FILE"; echo "${DJANGO_DATA_DIR:?DJANGO_DATA_DIR must be set in $ENV_FILE}")"
 host="$(set -a; . "$ENV_FILE"; echo "${DJANGO_ALLOWED_HOSTS:-localhost}" | cut -d, -f1)"
 if [ -n "$FRESH" ]; then
-  # Every deploy empties the data dir, so it must be this target's own directory and nothing above it.
-  [[ "$data_dir" == "$APP_ROOT"/?* && "$data_dir" != *..* && "$data_dir" != "$APP_DIR" && "$data_dir" != "$APP_DIR"/* ]] ||
+  # Every deploy empties the data dir, so canonicalize paths before checking containment.
+  canon_root="$(realpath -m -- "$APP_ROOT")"
+  canon_app="$(realpath -m -- "$APP_DIR")"
+  canon_data="$(realpath -m -- "$data_dir")"
+  [[ "$canon_data" == "$canon_root"/?* && "$canon_data" != "$canon_app" && "$canon_data" != "$canon_app"/* ]] ||
     { echo "Refusing: DJANGO_DATA_DIR ($data_dir) must be inside $APP_ROOT and outside $APP_DIR." >&2; exit 1; }
+  data_dir="$canon_data"
   (set -a; . "$ENV_FILE"; [ -n "${DJANGO_SUPERUSER_USERNAME:-}" ] && [ -n "${DJANGO_SUPERUSER_PASSWORD:-}" ] &&
     [ -n "${DJANGO_SUPERUSER_EMAIL:-}" ]) ||
     { echo "Set DJANGO_SUPERUSER_USERNAME, _PASSWORD and _EMAIL in $ENV_FILE." >&2; exit 1; }
