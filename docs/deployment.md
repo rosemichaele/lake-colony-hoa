@@ -166,7 +166,10 @@ sudo systemctl restart lakecolony
 deploy. Production only deploys if staging deployed successfully, and an approval that comes after a newer merge
 deploys nothing (the newer run's approval deploys the newer commit). Approving the newest pending run is enough;
 older pending ones can be rejected or left to be cancelled. Staging keeps its data and only ever runs commits from
-`main`, so it is a preview of the next production release.
+`main`, so it is a preview of the next production release. Staging has no approval step, so there is nothing to reject
+there. Rejecting the production deploy only cancels that run: it does not run the deploy script and does not roll
+anything back. Staging keeps the commit it already deployed, and production stays on its previous commit until a newer
+approval deploys. Redeploy an older `main` commit to staging by hand (Run workflow, target `staging`) if needed.
 
 **Review site.** Adding the `deploy-review` label to a pull request re-runs CI, which then deploys the branch to
 https://review.lakecolonyhoa.com/; each later push to a labeled pull request redeploys it. Every deploy deletes the
