@@ -98,6 +98,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.staging == 'true'
     uses: ./.github/workflows/deploy-target.yml
+    # A called workflow gets no secrets unless passed; its job then reads the target environment's own.
+    secrets: inherit
     with:
       target: staging
       sha: ${{ needs.plan.outputs.sha }}
@@ -111,6 +113,8 @@ jobs:
       ${{ !cancelled() && needs.plan.outputs.production == 'true' &&
       (needs.plan.outputs.staging != 'true' || needs.staging.result == 'success') }}
     uses: ./.github/workflows/deploy-target.yml
+    # A called workflow gets no secrets unless passed; its job then reads the target environment's own.
+    secrets: inherit
     with:
       target: production
       sha: ${{ needs.plan.outputs.sha }}
@@ -120,6 +124,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.review == 'true'
     uses: ./.github/workflows/deploy-target.yml
+    # A called workflow gets no secrets unless passed; its job then reads the target environment's own.
+    secrets: inherit
     with:
       target: review
       sha: ${{ needs.plan.outputs.sha }}
