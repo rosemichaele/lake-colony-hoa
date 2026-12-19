@@ -8,7 +8,8 @@ The website for Lake Colony Community Inc., built with Django 5.2 and SQLite and
 | [AGENTS.md](AGENTS.md) | Coding agents (and a quick checklist for humans) |
 | [docs/architecture.md](docs/architecture.md) | How the code fits together: data model, access rules, security |
 | [docs/managing-residents.md](docs/managing-residents.md) | Board members managing properties, codes and accounts in admin |
-| [docs/deployment.md](docs/deployment.md) | Servers, deploys, backups and monitoring |
+| [docs/deployment.md](docs/deployment.md) | Building a server: install, backups, the deploy pipeline and alerts |
+| [docs/operations.md](docs/operations.md) | Running the live site: releases, logs, restores and maintenance |
 | [SECURITY.md](SECURITY.md) | Reporting a vulnerability privately |
 
 ## Run locally
@@ -57,7 +58,7 @@ Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the workf
 
 ## Deployment
 
-The site runs on one DigitalOcean server with gunicorn behind Caddy. Merging to `main` deploys to staging, then to production after a maintainer approves. See [docs/deployment.md](docs/deployment.md) for server setup, deploys, rollbacks, backups and monitoring.
+The site runs on one DigitalOcean server with gunicorn behind Caddy. Merging to `main` deploys to staging, then to production after a maintainer approves. See [docs/operations.md](docs/operations.md) for releasing, logs, restores and maintenance, and [docs/deployment.md](docs/deployment.md) to set up a server from scratch.
 
 ## Manage the site
 

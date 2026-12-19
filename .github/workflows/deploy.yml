@@ -6,7 +6,7 @@ name: Deploy
 # - an open pull request from this repository with the "deploy-review" label deploys to the review site, which starts
 #   from an empty database with a known admin account on every deploy.
 # The workflow sends only the commit SHA over SSH; the server fetches that commit from GitHub itself.
-# Server and GitHub setup: docs/deployment.md, "Automatic deploys".
+# Server and GitHub setup: docs/deployment.md, "Automatic deploys". Using it: docs/operations.md, "Releasing changes".
 #
 # This file always runs from main (workflow_run), so a pull request cannot change how it deploys.
 # Pull requests from forks never deploy.

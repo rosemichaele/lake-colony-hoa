@@ -38,7 +38,8 @@ with your superuser, or load real addresses with `fetch_properties` and `import_
 3. **Update the docs that describe what you changed:**
    - [docs/managing-residents.md](docs/managing-residents.md) when board members do anything differently in admin.
      It is shown inside admin, so write it for non-technical readers.
-   - [docs/deployment.md](docs/deployment.md) for new settings, environment variables or server steps.
+   - [docs/deployment.md](docs/deployment.md) for new settings, environment variables or server setup steps, and
+     [docs/operations.md](docs/operations.md) for changes to how releases, logs, backups or maintenance work.
    - [docs/architecture.md](docs/architecture.md) for new models, modules or access rules.
 4. **Run the checks:** `just check` (lint and tests). If you changed `community/models.py`, run
    `DJANGO_DEBUG=1 python manage.py makemigrations --name <what_changed>`, review the migration and commit it.
@@ -83,8 +84,8 @@ passing.
 ## After merging
 
 Merging to `main` deploys to https://staging.lakecolonyhoa.com/ straight away. Production deploys once a maintainer
-has checked staging and approved the deploy. See [docs/deployment.md](docs/deployment.md#7-automatic-deploys-github-actions).
+has checked staging and approved the deploy. See [docs/operations.md](docs/operations.md#2-releasing-changes).
 
 Deploys only update the app itself. If your change touched anything in `deploy/` (the deploy script, systemd units,
 Caddyfile or env examples), say so in the pull request: a maintainer also has to apply it on the server by hand
-([section 8.2](docs/deployment.md#82-server-files-that-deploys-do-not-update)).
+([operations.md, section 3](docs/operations.md#3-server-files-that-deploys-do-not-update)).

@@ -16,8 +16,8 @@ A Django 5.2 + SQLite site for Lake Colony Community Inc., live at https://new.l
   - Cobb County parcel import (`county.py`, `property_import.py`, `management/commands/`).
   - Sign-in throttling (`throttle.py`), Content-Security-Policy (`middleware.py`), private file storage and cleanup
     (`storage.py`, `signals.py`).
-- `docs/`: `architecture.md` (how the code fits together), `deployment.md` (server and deploys),
-  `managing-residents.md` (the board's guide, also rendered inside Django admin).
+- `docs/`: `architecture.md` (how the code fits together), `deployment.md` (building a server and the deploy
+  pipeline), `operations.md` (releasing, logs, restores and maintenance on the live site), `managing-residents.md` (the board's guide, also rendered inside Django admin).
 - `deploy/`: Server files (deploy script, systemd units, Caddyfile, env examples). Not updated by deploys; see below.
 - `var/`: Local runtime data (`db.sqlite3`, `static/`, `private-documents/`, `cache/`). Gitignored; never commit it.
 
@@ -77,7 +77,8 @@ A change is ready for review when:
 3. Docs match the code:
    - Anything a board member does differently in admin → `docs/managing-residents.md` (shown inside admin, so write
      for non-technical readers).
-   - New settings, env variables, server steps or deploy behavior → `docs/deployment.md`.
+   - New settings, env variables or server setup steps → `docs/deployment.md`; changes to how releases, logs,
+     backups or maintenance work → `docs/operations.md`.
    - New modules, models or access rules → `docs/architecture.md` and the overview above.
 4. The PR description follows `.github/pull_request_template.md`, including the server-files checkbox.
 
@@ -87,7 +88,7 @@ Propose changes to these in the PR description or ask before making them; don't 
 initiative while working on something else:
 
 - `deploy/` and `.github/workflows/` (deploys to the live server; changes to `deploy/` also need manual server steps,
-  `docs/deployment.md` section 8.2; call this out in the PR description).
+  `docs/operations.md` section 3; call this out in the PR description).
 - Authentication and access: `throttle.py`, signup and household-code logic, `@login_required` /
   `@permission_required` on views, document access checks.
 - Security settings and the Content-Security-Policy.

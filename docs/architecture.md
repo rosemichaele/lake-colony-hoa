@@ -1,7 +1,7 @@
 # Architecture
 
 How the Lake Colony site fits together. For setup see the [README](../README.md), for servers and deploys see
-[deployment.md](deployment.md), and for what board members do in admin see
+[deployment.md](deployment.md) and [operations.md](operations.md), and for what board members do in admin see
 [managing-residents.md](managing-residents.md).
 
 ## The big picture
