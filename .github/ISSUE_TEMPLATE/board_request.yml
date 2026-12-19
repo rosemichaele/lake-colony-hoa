@@ -1,0 +1,27 @@
+name: Board request
+description: For board members. Ask for a change to the site without needing to know how it's built.
+labels: [board-request]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe what you need in your own words. If it's something you can already do in the admin site, the
+        [guide to managing residents](https://github.com/rosemichaele/lake-colony-hoa/blob/main/docs/managing-residents.md)
+        may cover it. Please don't include residents' personal details: issues are public.
+  - type: textarea
+    id: request
+    attributes:
+      label: What do you need?
+      placeholder: e.g. "Residents should get an email when a new document is posted."
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is it needed?
+      description: Who asked for it, and what happens today without it?
+  - type: input
+    id: deadline
+    attributes:
+      label: Is there a date it's needed by?
+      placeholder: e.g. before the annual meeting on March 3

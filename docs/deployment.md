@@ -12,6 +12,9 @@ Layout used below:
 | `/srv/lakecolony/var` | `db.sqlite3`, `static/`, `private-documents/` (`DJANGO_DATA_DIR`) |
 | `/etc/lakecolony.env` | Secrets and settings (not in git) |
 
+This guide builds a server from scratch. For running the live site day to day (releasing, logs, restores,
+maintenance and what is hosted where), see [operations.md](operations.md).
+
 ## 1. Prepare the server
 
 ```sh
@@ -71,7 +74,7 @@ styles and images from the site itself. If you add a third-party embed or script
 ## 4. Run it
 
 `deploy/Caddyfile` holds our real hostnames, so it is copied as is. It also has the staging and review sites
-(section 7); Caddy serves those as soon as their DNS records exist. On a server for a different domain, change the
+(section 6); Caddy serves those as soon as their DNS records exist. On a server for a different domain, change the
 hostnames in the repository first.
 
 ```sh
@@ -89,8 +92,8 @@ Why these choices:
 - gunicorn binds to `127.0.0.1` only. The app trusts Caddy's `X-Forwarded-Proto` header (`SECURE_PROXY_SSL_HEADER` in `settings.py`), which is only safe if nothing else can reach gunicorn directly.
 - Caddy serves only `/static/*`. Resident documents are never under a public path; they are served by Django views after an access check.
 - Sign-in is refused for 15 minutes after 10 failed attempts for one username, or 50 from one IP address, on both
-  `/login/` and `/admin/` (`community/throttle.py`). Counts live in `$DJANGO_DATA_DIR/cache/`. To unlock someone
-  early, run `sudo -u lakecolony rm -rf /srv/lakecolony/var/cache` (clears all counts; nothing else is stored there).
+  `/login/` and `/admin/` (`community/throttle.py`). Counts live in `$DJANGO_DATA_DIR/cache/`; to unlock someone early,
+  see [operations.md, section 4](operations.md#4-logs-and-sign-in-lockouts).
 
 ## 5. Backups
 
@@ -111,97 +114,19 @@ Add (nightly at 02:30):
 **Copy backups off the server.** A backup on the same disk does not survive losing the server. Options:
 
 - Install [rclone](https://rclone.org/), configure a remote (Backblaze B2, S3, Google Drive), and add `OFFSITE_REMOTE=remote:bucket` to the cron line.
-- Or enable your VPS provider's automatic whole-server snapshots as a second layer (DigitalOcean: section 8.3).
+- Or enable your VPS provider's automatic whole-server snapshots as a second layer (DigitalOcean:
+  [operations.md, section 6](operations.md#6-server-maintenance)).
 
-**Test a restore** at least once:
+To restore from a backup, see [operations.md, section 5](operations.md#5-backups-and-restores). Test a restore at
+least once after setting this up.
 
-```sh
-sudo systemctl stop lakecolony
-sudo -u lakecolony cp /srv/lakecolony/backups/<stamp>/db.sqlite3 /srv/lakecolony/var/db.sqlite3
-sudo -u lakecolony tar -xzf /srv/lakecolony/backups/<stamp>/private-documents.tar.gz -C /srv/lakecolony/var
-sudo systemctl start lakecolony
-```
+## 6. Automatic deploys (GitHub Actions)
 
-Locally, `just backup` runs the same script against `var/` into `backups/`.
+Merging to `main` deploys to staging and then, after approval, to production; a labeled pull request deploys to a
+review site. How that works, and how to use it, is in [operations.md, section 2](operations.md#2-releasing-changes).
+This section sets it up once.
 
-Deleting a document, or replacing its file, in the admin also deletes the old file from `private-documents/`.
-Documents deleted before that was automatic left their files behind; list them, then remove them, with:
-
-```sh
-cd /srv/lakecolony/app && sudo -u lakecolony bash -c 'set -a; . /etc/lakecolony.env; set +a; \
-  .venv/bin/python manage.py delete_orphaned_documents'          # add --delete to remove them
-```
-
-## 6. Updating the site
-
-Once section 7 is set up, merging to `main` deploys automatically. To deploy by hand, run the same script on the
-server with the full SHA of a commit on `main` (it backs up first if `/srv/lakecolony/backups` exists):
-
-```sh
-sudo lakecolony-deploy production <commit-sha>
-```
-
-Without the script, the manual steps are:
-
-```sh
-cd /srv/lakecolony/app
-sudo -u lakecolony git pull
-sudo -u lakecolony .venv/bin/pip install -r requirements-prod.txt
-sudo -u lakecolony bash -c 'set -a; . /etc/lakecolony.env; set +a; \
-  .venv/bin/python manage.py migrate && .venv/bin/python manage.py collectstatic --noinput'
-sudo systemctl restart lakecolony
-```
-
-## 7. Automatic deploys (GitHub Actions)
-
-`.github/workflows/deploy.yml` runs after the CI workflow passes:
-
-| Trigger | Deploys to |
-| --- | --- |
-| Push to `main` (including merging a pull request) | **staging** (`/srv/lakecolony-staging`, `lakecolony-staging.service`, port 8001), then **production** (`/srv/lakecolony`, `lakecolony.service`, port 8000) once a required reviewer approves |
-| Open pull request from a branch of this repository with the `deploy-review` label | **review** (`/srv/lakecolony-review`, `lakecolony-review.service`, port 8002), rebuilt from an empty database |
-| "Run workflow" on the Actions tab | `release` (staging, then production after approval), or one target you pick |
-
-**Releases.** Merging to `main` deploys to staging right away. The production job then waits on the Actions run with
-"Review deployments": open the run, check https://staging.lakecolonyhoa.com/, and approve (or reject) the production
-deploy. Production only deploys if staging deployed successfully, and an approval that comes after a newer merge
-deploys nothing (the newer run's approval deploys the newer commit). Approving the newest pending run is enough;
-older pending ones can be rejected or left to be cancelled. Staging keeps its data and only ever runs commits from
-`main`, so it is a preview of the next production release. Staging has no approval step, so there is nothing to reject
-there. Rejecting the production deploy only cancels that run: it does not run the deploy script and does not roll
-anything back. Staging keeps the commit it already deployed, and production stays on its previous commit until a newer
-approval deploys. Redeploy an older `main` commit to staging by hand (Run workflow, target `staging`) if needed.
-
-**Review site.** Adding the `deploy-review` label to a pull request re-runs CI, which then deploys the branch to
-https://review.lakecolonyhoa.com/; each later push to a labeled pull request redeploys it. Every deploy deletes the
-review site's database, documents and cache, runs the migrations and creates one admin account from
-`DJANGO_SUPERUSER_USERNAME`/`_PASSWORD`/`_EMAIL` in `/etc/lakecolony-review.env`, so testers always sign in with the
-same credentials at `/admin/` (and `/login/`) and start from an empty site. Anything created there is lost on the next
-deploy. It is one shared site: the labeled pull request that most recently passed CI wins. Removing the label stops
-further deploys but leaves the last one running. Pull requests from forks never deploy.
-
-How it works: the workflow sends only a commit SHA over SSH. On the server, `deploy/deploy.sh` (installed as
-`/usr/local/bin/lakecolony-deploy`) fetches the repository's branches from GitHub, refuses commits that are not on
-`main` (production and staging) or not on one of this repository's branches (review), backs up if a backups
-directory exists (production and staging),
-checks the commit out, installs dependencies, runs `migrate` and `collectstatic`, restarts the service and
-health-checks the site. If any of those steps fails, including the health check, it rolls back: it checks the
-previous commit out again and redeploys it. If the failed release applied any migrations, it first restores the
-database from the backup it just took (anything written in the minute or two since that backup is lost) and puts back
-the documents from that backup's `private-documents.tar.gz`, so documents deleted or replaced since then are not left
-missing. Uploads made since the backup stay on disk but are not in the restored database; `delete_orphaned_documents`
-removes them. A release with no new migrations keeps the database and documents as they are. The deploy still fails, so the
-GitHub Actions run shows red, and the log says whether the rollback worked. Without a backups directory it rolls back
-the code only, and the database keeps any migrations the failed release applied. The review site is never rolled
-back: a failed review deploy leaves it down until the branch is fixed and deploys again. Each target has its own SSH
-key, and each key can only run the deploy script for its own target, so neither the staging nor the review key can
-deploy to production. Staging and review each run as their own user, which cannot read the production database,
-documents or env file.
-
-The first deploy turns an existing app directory into a git checkout if it is not one already (for example, if it
-was copied rather than cloned) and creates the virtualenv if it is missing.
-
-### 7.1 Deploy script and `deploy` user (on the server, as root)
+### 6.1 Deploy script and `deploy` user (on the server, as root)
 
 ```sh
 apt install -y git curl
@@ -221,10 +146,11 @@ ssh root@<host> 'chown root:root /usr/local/bin/lakecolony-deploy && chmod 755 /
 ```
 
 **Repeat these two commands whenever a change to `deploy/deploy.sh` is merged.** Deploys never update the installed
-copy (by design), so until you copy it, the server keeps running the old script. Section 8.2 lists every server file
+copy (by design), so until you copy it, the server keeps running the old script. [operations.md, section 3](operations.md#3-server-files-that-deploys-do-not-update)
+lists every server file
 that works this way.
 
-### 7.2 Staging site (on the server, as root)
+### 6.2 Staging site (on the server, as root)
 
 Pick a hostname for staging. With sslip.io, `staging.<ip-with-dashes>.sslip.io` resolves to the same server.
 
@@ -240,8 +166,9 @@ cp /srv/lakecolony/app/deploy/lakecolony-staging.service /etc/systemd/system/
 systemctl daemon-reload && systemctl enable lakecolony-staging
 ```
 
-`deploy/Caddyfile` already serves `staging.lakecolonyhoa.com`; if the server's copy is older, update it (section
-8.2). The service starts on the first staging deploy. After that, create a staging admin:
+`deploy/Caddyfile` already serves `staging.lakecolonyhoa.com`; if the server's copy is older, update it
+([operations.md, section 3](operations.md#3-server-files-that-deploys-do-not-update)). The service starts on the first
+staging deploy. After that, create a staging admin:
 
 ```sh
 cd /srv/lakecolony-staging/app && sudo -u lakecolony-staging bash -c \
@@ -252,9 +179,9 @@ Staging keeps its own database between releases. To start it over, run
 `systemctl stop lakecolony-staging && rm /srv/lakecolony-staging/var/db.sqlite3`, redeploy, and create the admin
 again.
 
-### 7.3 Review site (on the server, as root)
+### 6.3 Review site (on the server, as root)
 
-Add a GoDaddy `A` record for `review` pointing at the droplet (section 8.4) first, so Caddy can get its certificate.
+Add a GoDaddy `A` record for `review` pointing at the droplet ([operations.md, section 1](operations.md#godaddy-dns)) first, so Caddy can get its certificate.
 
 The production checkout does not have these files until production has been deployed with them, and this site is set
 up before that deploy. Fetch them from GitHub. Before they are on `main`, replace `main` in the URL with the branch
@@ -275,16 +202,16 @@ grep '^DJANGO_SUPERUSER_' /etc/lakecolony-review.env    # the testers' sign-in; 
 systemctl daemon-reload && systemctl enable lakecolony-review
 ```
 
-Install `deploy/Caddyfile` from this repository, which adds the `review.lakecolonyhoa.com` site (section 8.2;
+Install `deploy/Caddyfile` from this repository, which adds the `review.lakecolonyhoa.com` site ([operations.md, section 3](operations.md#3-server-files-that-deploys-do-not-update);
 before it is on `main`, fetch it from the branch as above). The service starts on
 the first review deploy, which also creates the admin. That deploy needs the version of the deploy script that
-accepts the `review` target (section 7.1). To change the testers' credentials, edit
+accepts the `review` target (section 6.1). To change the testers' credentials, edit
 `/etc/lakecolony-review.env`; the next review deploy uses them.
 
 The review site's sign-in is shared and the site is public, so keep only test data there, never production data or
 real residents' details, and do not reuse that password anywhere.
 
-### 7.4 Deploy keys (on your machine)
+### 6.4 Deploy keys (on your machine)
 
 One key per target, kept outside the repository. No passphrase, because CI uses them unattended:
 
@@ -314,7 +241,7 @@ ssh -i ~/.ssh/lakecolony-deploy-production -o IdentitiesOnly=yes deploy@<host> "
 It should end with `Deployed <sha> to production`. Test staging the same way with the staging key and the same SHA,
 and review with the review key and the SHA of any pushed branch.
 
-### 7.5 GitHub environments and secrets (on your machine)
+### 6.5 GitHub environments and secrets (on your machine)
 
 Record the server's host key, and check the fingerprint matches the one SSH showed on your first login:
 
@@ -351,133 +278,16 @@ production key. Leave staging and review unrestricted: their deploys run from `m
 
 The private keys in `~/.ssh` are now copies of the GitHub secrets; delete them or keep them for manual deploys.
 
-## 8. Our hosting: DigitalOcean and GoDaddy DNS
+## 7. Monitoring and alerts
 
-### 8.1 Current setup
+Logs need no setup; reading them is covered in [operations.md, section 4](operations.md#4-logs-and-sign-in-lockouts).
+This section sets up an email for every unhandled error and an outside check that the site is up.
 
-| What | Where |
-| --- | --- |
-| Server | DigitalOcean droplet `lakecolony-test`, Ubuntu 24.04 LTS, Basic 1 GB, public IPv4 `162.243.104.142` |
-| Production | https://new.lakecolonyhoa.com/ (`/srv/lakecolony`, `lakecolony.service`, port 8000) |
-| Staging | https://staging.lakecolonyhoa.com/ (`/srv/lakecolony-staging`, `lakecolony-staging.service`, port 8001) |
-| Review | https://review.lakecolonyhoa.com/ (`/srv/lakecolony-review`, `lakecolony-review.service`, port 8002) |
-| Domain and DNS | GoDaddy (nameservers `ns13`/`ns14.domaincontrol.com`) |
-| Old site | `lakecolonyhoa.com` and `www` still point at the old host; not served by this app yet |
-| Email | GoDaddy email (`MX` records); unrelated to this app |
-| Deploy secrets | GitHub environments `production`, `staging` and `review` (section 7.5) |
-
-SSH in as `root` with your own key: `ssh root@162.243.104.142`. Deploys use the separate, restricted `deploy` user.
-
-### 8.2 Server files that deploys do not update
-
-A deploy only updates the app checkout (`/srv/lakecolony*/app`) and what it generates (dependencies, migrations,
-static files). These files live outside it and must be updated by hand, as root, when their copy in the repository
-changes. From your machine, in the repository, after the change is merged:
-
-| Repository file | Copy on the server | After copying |
-| --- | --- | --- |
-| `deploy/deploy.sh` | `/usr/local/bin/lakecolony-deploy` | `chown root:root` and `chmod 755` it |
-| `deploy/lakecolony.service` | `/etc/systemd/system/lakecolony.service` | `systemctl daemon-reload && systemctl restart lakecolony` |
-| `deploy/lakecolony-staging.service` | `/etc/systemd/system/lakecolony-staging.service` | `systemctl daemon-reload && systemctl restart lakecolony-staging` |
-| `deploy/lakecolony-review.service` | `/etc/systemd/system/lakecolony-review.service` | `systemctl daemon-reload && systemctl restart lakecolony-review` |
-| `deploy/Caddyfile` | `/etc/caddy/Caddyfile` (copied as is; it holds the real hostnames) | `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && systemctl reload caddy` |
-| `deploy/lakecolony*.env.example` | `/etc/lakecolony.env`, `/etc/lakecolony-staging.env`, `/etc/lakecolony-review.env` (hold secrets; add new settings by hand) | restart the matching service |
-
-For the deploy script, the most common case:
-
-```sh
-git checkout main && git pull
-scp deploy/deploy.sh root@162.243.104.142:/usr/local/bin/lakecolony-deploy
-ssh root@162.243.104.142 'chown root:root /usr/local/bin/lakecolony-deploy && chmod 755 /usr/local/bin/lakecolony-deploy'
-```
-
-For the Caddyfile, copy it next to the live one, check the differences, then swap it in. If it fails validation,
-the old file is kept as `Caddyfile.bak`; copy it back and reload.
-
-```sh
-scp deploy/Caddyfile root@162.243.104.142:/etc/caddy/Caddyfile.new
-ssh root@162.243.104.142 'diff /etc/caddy/Caddyfile /etc/caddy/Caddyfile.new'
-ssh root@162.243.104.142 'cd /etc/caddy && cp Caddyfile Caddyfile.bak && mv Caddyfile.new Caddyfile &&
-  caddy validate --config Caddyfile --adapter caddyfile && systemctl reload caddy'
-```
-
-Also managed by hand: `/etc/sudoers.d/lakecolony-deploy` and `/home/deploy/.ssh/authorized_keys` (section 7).
-
-### 8.3 DigitalOcean
-
-- **Locked out of SSH?** Use the droplet's **Access → Recovery Console** in the DigitalOcean control panel. It
-  works even if `ufw` or SSH is misconfigured, but needs a root password: set one with `passwd` now, while you can
-  still log in, or reset it from the same page.
-- **Snapshots.** Take one (Droplet → Snapshots) before risky server changes such as OS upgrades or editing sshd,
-  sudoers or Caddy. Restoring brings back the whole disk, including the databases, so copy off anything newer first.
-- **Automatic backups.** Droplet → Backups enables weekly whole-disk backups for a small extra monthly cost. They
-  complement, not replace, the nightly SQLite backups in section 5, which are consistent and more frequent.
-- **Firewall.** `ufw` on the droplet allows only SSH, 80 and 443. A DigitalOcean Cloud Firewall is optional; if you
-  add one, allow the same three ports or Caddy cannot renew certificates.
-- **Monitoring.** DigitalOcean's metrics agent is preinstalled. Its graphs, uptime checks and alerts are under
-  **Insights** in the control panel (formerly **Monitoring**); set them up as described in section 9.3.
-- **OS updates.** DigitalOcean's Ubuntu image has `unattended-upgrades` enabled, so security updates install
-  automatically. Kernel updates need a reboot: if `/var/run/reboot-required` exists, run `reboot` at a quiet time.
-  Both sites come back on their own (the services are enabled).
-- **Resizing** (Droplet → Resize) keeps the IP address and host key; nothing else needs to change.
-- **Rebuilding or replacing the droplet** changes the host key, and a new droplet also gets a new IP. Afterwards:
-  repeat sections 1–4 and 7.1–7.4 on the new server; restore the databases from backups; update the GoDaddy `A`
-  records; and update the `DEPLOY_HOST` and `DEPLOY_KNOWN_HOSTS` secrets in **all three** GitHub environments. A
-  DigitalOcean Reserved IP avoids the DNS and `DEPLOY_HOST` changes if you expect to replace the droplet.
-
-### 8.4 GoDaddy DNS
-
-The app uses three `A` records, all pointing at the droplet: `new` (production), `staging` and `review`. Leave `@`, `www`
-(the old site until cut-over), `MX` and any email-related `TXT` records alone. There are no `CAA` records, so Let's
-Encrypt (used by Caddy) may issue certificates; if a `CAA` record is ever added, it must allow `letsencrypt.org`.
-
-### 8.5 Later: move production to lakecolonyhoa.com
-
-1. In `/etc/lakecolony.env`, set `DJANGO_ALLOWED_HOSTS=lakecolonyhoa.com,www.lakecolonyhoa.com,new.lakecolonyhoa.com`.
-   Keep `lakecolonyhoa.com` first: the deploy health check uses the first host.
-2. In `deploy/Caddyfile`, rename the production site to `lakecolonyhoa.com` and add
-   `www.lakecolonyhoa.com, new.lakecolonyhoa.com { redir https://lakecolonyhoa.com{uri} permanent }`. Merge that
-   change, then install it (section 8.2) in step 4, after DNS has moved.
-3. Lower the TTL of `@` in GoDaddy a day ahead, then change the `@` `A` record to the droplet's IP. `www` is a `CNAME`
-   to `@`, so it follows. Do not touch `MX`.
-4. `systemctl restart lakecolony && systemctl reload caddy`, then watch `journalctl -u caddy` for the new
-   certificates. The old site's page URLs (`/photos.html` and others) already redirect.
-
-### 8.6 Rotating a deploy key
-
-Create a new key (section 7.4), replace that target's line in `/home/deploy/.ssh/authorized_keys`, update the
-environment's `DEPLOY_SSH_KEY` secret, and run the Deploy workflow by hand to confirm. Do this if a key may have
-leaked or someone with access leaves.
-
-## 9. Monitoring and alerts
-
-Three parts, each independent: logs on the server, an email for every unhandled error, and an outside check that
-the site is up.
-
-### 9.1 Logs
-
-Everything the app writes goes to the systemd journal: one line per request (from `gunicorn.conf.py`, with the
-visitor's IP), Django warnings such as 404s and 403s, and the full traceback of every error. On the server:
-
-```sh
-journalctl -u lakecolony -f                       # follow production live (lakecolony-staging for staging)
-journalctl -u lakecolony -p err --since today     # errors only
-journalctl -u lakecolony --since "2 hours ago" | grep -v '/healthz/'   # recent requests, minus uptime checks
-journalctl -u caddy --since today                 # HTTPS certificates and proxy errors
-```
-
-Gunicorn finds `gunicorn.conf.py` because the systemd units start it in the app checkout (`WorkingDirectory`). If
-you ever run gunicorn from another directory, pass `-c /srv/lakecolony/app/gunicorn.conf.py`, or request lines are
-not logged.
-
-Set `DJANGO_LOG_LEVEL=WARNING` in the env file to drop the app's informational lines. The journal caps itself at
-10% of the disk; `journalctl --disk-usage` shows its size.
-
-### 9.2 Error alert emails
+### 7.1 Error alert emails
 
 With `DJANGO_ADMINS` set, Django emails those addresses the traceback and request details of every unhandled error
 (500) and every other `ERROR` log line. Two kinds are logged but never emailed: requests with an unknown `Host`
-header (bots scanning the IP), and failed `/healthz/` checks, which the uptime monitor (section 9.3) alerts on
+header (bots scanning the IP), and failed `/healthz/` checks, which the uptime monitor (section 7.2) alerts on
 instead of one email per poll. There is no grouping: a bug hit 50 times sends 50 emails.
 
 DigitalOcean has no error-tracking service for droplets, so the email needs an outside SMTP provider (a transactional
@@ -503,14 +313,14 @@ cd /srv/lakecolony/app && sudo -u lakecolony bash -c 'set -a; . /etc/lakecolony.
 
 Sending waits at most 10 seconds (`EMAIL_TIMEOUT`), so a mail outage slows failing requests but never hangs them.
 
-### 9.3 Health check and uptime alerts
+### 7.2 Health check and uptime alerts
 
 `/healthz/` answers `200 ok` when the app is running and can query its database, and `503` otherwise. The deploy
 script checks it after every restart. To be alerted when the site goes down between deploys:
 
 1. In the DigitalOcean control panel, open **Insights → Uptime** and click **Create Uptime Check** (**Create a new
    Uptime Check** if it is your first). Type HTTPS (also tracks certificate expiry), URL
-   `https://new.lakecolonyhoa.com/healthz/` (the production host from section 8.1), default regions.
+   `https://new.lakecolonyhoa.com/healthz/` (the production host from [operations.md, section 1](operations.md#current-setup)), default regions.
 2. On the new check's page, click **Create Uptime Alert** and add **Downtime** and **SSL Cert Expire** alerts (and,
    optionally, **Latency**), sent to your email or Slack.
 3. Open **Droplets → `lakecolony-test` → Insights → Create Resource Alert** (or **Alerts → Alert Rules → Create rule**)
@@ -524,11 +334,11 @@ DigitalOcean renames these pages from time to time; if the menus differ, see its
 
 An outside check also catches what the app cannot report itself: Caddy, DNS, certificates or the droplet being down.
 Any other uptime service (UptimeRobot, Better Stack) works the same way with the same URL. Update the URL when
-production moves to `lakecolonyhoa.com` (section 8.5).
+production moves to `lakecolonyhoa.com` ([operations.md, section 7](operations.md#7-later-move-production-to-lakecolonyhoacom)).
 
 ## Not covered yet
 
-- **Password reset.** Section 9.2's email settings can send mail, but the site has no password-reset pages yet; admins
+- **Password reset.** Section 7.1's email settings can send mail, but the site has no password-reset pages yet; admins
   reset passwords in Django admin.
 - **OS updates on other providers.** Enable unattended security upgrades: `sudo apt install unattended-upgrades`
-  (already on for our DigitalOcean droplet; see section 8.3).
+  (already on for our DigitalOcean droplet; see [operations.md, section 6](operations.md#6-server-maintenance)).

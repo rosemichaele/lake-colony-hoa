@@ -1,6 +1,6 @@
-# /etc/caddy/Caddyfile — the live config, copied to the server as is (docs/deployment.md, section 8.2).
+# /etc/caddy/Caddyfile — the live config, copied to the server as is (docs/operations.md, section 3).
 # Caddy obtains and renews the HTTPS certificates automatically.
-# Production moves to lakecolonyhoa.com later (section 8.5).
+# Production moves to lakecolonyhoa.com later (docs/operations.md, section 7).
 new.lakecolonyhoa.com {
 	encode gzip
 
