@@ -13,8 +13,9 @@ LAKE_COLONY_SUBDIVISION = "1442"
 # Only the fields the import needs: the layer also holds owner names and mailing addresses, which are not fetched.
 PARCEL_FIELDS = ("PIN", "ST_NUMBER", "SITUS_ADDR", "LOTNUM", "FMV_BLDG")
 DIRECTIONS = {"N", "S", "E", "W", "NE", "NW", "SE", "SW"}
-# Homes on this road are in the subdivision, but their HOA membership has to be confirmed by the board.
-CONFIRM_MEMBERSHIP_STREETS = {"little willeo rd"}
+# Homes on these roads are in the subdivision, but their HOA membership has to be confirmed by the board. Roads are
+# matched by name, so "Little Willeo Rd" and "Little Willeo Road" both count.
+CONFIRM_MEMBERSHIP_ROADS = ("little willeo",)
 VACANT_LOT_NOTE = "Possible vacant lot: the county lists no building value."
 CONFIRM_MEMBERSHIP_NOTE = "Confirm HOA membership: homes on this road may not be part of the HOA."
 CSV_COLUMNS = ("house_number", "street", "lot", "parcel_id", "notes")
@@ -72,6 +73,12 @@ def format_parcel_id(pin):
     return pin
 
 
+def needs_membership_check(street):
+    """Return whether a street is one whose homes need their HOA membership confirmed, whatever its suffix."""
+    words = street.lower().split()
+    return any(words[: len(road.split())] == road.split() for road in CONFIRM_MEMBERSHIP_ROADS)
+
+
 def parcel_to_row(attributes):
     """Turn a county parcel's attributes into an import row, or None if the parcel has no street address."""
     house_number = str(attributes.get("ST_NUMBER") or "").strip()
@@ -81,7 +88,7 @@ def parcel_to_row(attributes):
     notes = []
     if not attributes.get("FMV_BLDG"):
         notes.append(VACANT_LOT_NOTE)
-    if street.lower() in CONFIRM_MEMBERSHIP_STREETS:
+    if needs_membership_check(street):
         notes.append(CONFIRM_MEMBERSHIP_NOTE)
     return {
         "house_number": house_number,

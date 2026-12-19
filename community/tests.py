@@ -530,7 +530,7 @@ class ImportPropertiesCommandTests(TestCase):
             )
             output = StringIO()
             call_command("import_properties", str(path), stdout=output)
-        self.assertIn("Created 1 properties; skipped 1", output.getvalue())
+        self.assertIn("Created 1 properties; filled in 1 parcel IDs; 0 already on file; 0 conflicts", output.getvalue())
         self.assertEqual(Property.objects.get(house_number="12").parcel_id, "16-0001-0-001-0")
         self.assertEqual(Property.objects.get(house_number="14").lot, "7")
         self.assertEqual(Property.objects.get(house_number="14").notes, "Vacant lot")

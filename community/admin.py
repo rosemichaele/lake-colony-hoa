@@ -16,7 +16,15 @@ from django.utils.safestring import mark_safe
 
 from . import county
 from .models import Document, Event, HomePage, Property, Reply, Resident, Topic, generate_signup_code
-from .property_import import CONFLICT, CREATE, FILL_PARCEL, ON_FILE, apply_import, plan_import
+from .property_import import (
+    CONFLICT,
+    CREATE,
+    FILL_PARCEL,
+    ON_FILE,
+    ImportChangedError,
+    apply_import,
+    plan_import,
+)
 from .throttle import ThrottledAuthenticationMixin
 
 
@@ -262,9 +270,10 @@ class PropertyAdmin(admin.ModelAdmin):
 
         A GET fetches the county's records and shows what importing them would do: new homes, missing parcel IDs to
         fill in, conflicts to check by hand, and homes on file that the county doesn't list. Nothing changes until the
-        board posts the form, which imports only the rows it left selected. If what a selected row would do has changed
-        since the review, for example because someone edited the property it fills in, nothing is imported and the
-        board is shown a fresh review.
+        board posts the form, which imports only the rows it left selected. Selected rows that are now already on file,
+        such as when an old form is posted again after a partial import, are skipped. If what any other selected row
+        would do has changed since the review, for example because someone edited the property it fills in, or a
+        concurrent change gets there first, nothing is imported and the board is shown a fresh review.
         """
         if not self.can_import_from_county(request):
             raise PermissionDenied
@@ -281,23 +290,32 @@ class PropertyAdmin(admin.ModelAdmin):
                 )
                 return redirect(request.path)
             selected = {int(index) for index in request.POST.getlist("selected") if index.isdigit()}
-            with transaction.atomic():
-                planned = plan_import(review["rows"])
-                reviewed = review["plan"]
-                if any(review_key(entry) != reviewed[entry.index] for entry in planned if entry.index in selected):
-                    self.message_user(
-                        request,
-                        "Properties changed after that review, so here are the county records again. "
-                        "Nothing was imported.",
-                        messages.WARNING,
-                    )
-                    return redirect(request.path)
-                created, filled = apply_import(planned, selected)
-            self.message_user(
-                request,
-                f"Imported from Cobb County: created {created} properties and filled in {filled} parcel IDs.",
-                messages.SUCCESS,
+            try:
+                with transaction.atomic():
+                    planned = plan_import(review["rows"])
+                    reviewed = review["plan"]
+                    selected_rows = [entry for entry in planned if entry.index in selected]
+                    # A selected row now on file needs nothing doing, so it doesn't block the rest.
+                    if any(
+                        entry.action != ON_FILE and review_key(entry) != reviewed[entry.index]
+                        for entry in selected_rows
+                    ):
+                        raise ImportChangedError("Properties changed after that review.")
+                    created, filled = apply_import(planned, selected)
+            except ImportChangedError:
+                self.message_user(
+                    request,
+                    "Properties changed after that review, so here are the county records again. Nothing was imported.",
+                    messages.WARNING,
+                )
+                return redirect(request.path)
+            message = f"Imported from Cobb County: created {created} properties and filled in {filled} parcel IDs."
+            already = sum(
+                1 for entry in selected_rows if entry.action == ON_FILE and reviewed[entry.index][0] != ON_FILE
             )
+            if already:
+                message += f" Skipped {already} already imported."
+            self.message_user(request, message, messages.SUCCESS)
             return redirect(changelist_url)
 
         try:

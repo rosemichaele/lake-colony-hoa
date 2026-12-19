@@ -14,7 +14,7 @@ from django.urls import reverse
 
 from . import county
 from .models import Property
-from .property_import import CONFLICT, CREATE, FILL_PARCEL, ON_FILE, apply_import, plan_import
+from .property_import import CONFLICT, CREATE, FILL_PARCEL, ON_FILE, ImportChangedError, apply_import, plan_import
 
 PARCELS = [
     {"PIN": "01014100220", "ST_NUMBER": 1060, "SITUS_ADDR": "1060   COLONY  CIR ", "LOTNUM": "38A", "FMV_BLDG": 475500},
@@ -39,6 +39,12 @@ class CountyParcelTests(SimpleTestCase):
         self.assertEqual(county.parcel_to_row(PARCELS[1])["notes"], county.VACANT_LOT_NOTE)
         self.assertEqual(county.parcel_to_row(PARCELS[2])["notes"], county.CONFIRM_MEMBERSHIP_NOTE)
         self.assertIsNone(county.parcel_to_row(PARCELS[3]))
+
+    def test_membership_check_matches_the_road_whatever_its_suffix(self):
+        self.assertTrue(county.needs_membership_check("Little Willeo Rd"))
+        self.assertTrue(county.needs_membership_check("Little Willeo Road"))
+        self.assertFalse(county.needs_membership_check("Willeo Rd"))
+        self.assertFalse(county.needs_membership_check("Little Colony Dr"))
 
     def test_unusual_parcel_ids_are_kept_as_given(self):
         self.assertEqual(county.format_parcel_id(" 16-0001 "), "16-0001")
@@ -137,6 +143,28 @@ class PlanImportTests(TestCase):
         self.assertEqual(apply_import(planned), (1, 0))
         self.assertEqual(Property.objects.get(house_number="30").parcel_id, "01-0141-0-030-0")
 
+    def test_a_parcel_id_filled_in_after_planning_is_not_overwritten(self):
+        home = Property.objects.create(house_number="12", street="Colony Cir")
+        rows = [
+            {"house_number": "2", "street": "Colony Pl"},
+            {"house_number": "12", "street": "Colony Cir", "parcel_id": "01-0141-0-002-0"},
+        ]
+        planned = plan_import(rows)
+        Property.objects.filter(pk=home.pk).update(parcel_id="01-0141-0-099-0")
+        with self.assertRaises(ImportChangedError):
+            apply_import(planned)
+        home.refresh_from_db()
+        self.assertEqual(home.parcel_id, "01-0141-0-099-0")
+        self.assertFalse(Property.objects.filter(street="Colony Pl").exists())
+
+    def test_a_home_added_after_planning_stops_the_import_cleanly(self):
+        rows = [{"house_number": "1", "street": "Colony Pl"}, {"house_number": "2", "street": "Colony Pl"}]
+        planned = plan_import(rows)
+        Property.objects.create(house_number="2", street="Colony Pl")
+        with self.assertRaises(ImportChangedError):
+            apply_import(planned)
+        self.assertEqual(list(Property.objects.values_list("house_number", flat=True)), ["2"])
+
     def test_apply_import_only_applies_selected_rows(self):
         rows = [{"house_number": "1", "street": "Colony Pl"}, {"house_number": "2", "street": "Colony Pl"}]
         self.assertEqual(apply_import(plan_import(rows), selected={1}), (1, 0))
@@ -168,6 +196,17 @@ class PropertyCommandTests(TestCase):
         with self.assertRaisesMessage(CommandError, "Server unavailable."):
             call_command("fetch_properties", stdout=StringIO())
 
+    @patch(
+        "community.management.commands.import_properties.apply_import",
+        side_effect=ImportChangedError("A property with the same address or parcel ID was added during the import."),
+    )
+    def test_import_properties_reports_changes_during_the_import(self, apply_import):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "homes.csv"
+            path.write_text("house_number,street\n1,Colony Pl\n")
+            with self.assertRaisesMessage(CommandError, "Nothing was imported; run the import again."):
+                call_command("import_properties", str(path), stdout=StringIO())
+
     def test_import_properties_warns_about_conflicts_instead_of_failing(self):
         Property.objects.create(house_number="14", street="Lake Colony Dr", parcel_id="01-0141-0-003-0")
         with TemporaryDirectory() as directory:
@@ -175,7 +214,7 @@ class PropertyCommandTests(TestCase):
             path.write_text("house_number,street,parcel_id\n14,Lake Colony Dr NE,01-0141-0-003-0\n")
             output, errors = StringIO(), StringIO()
             call_command("import_properties", str(path), stdout=output, stderr=errors)
-        self.assertIn("Created 0 properties; skipped 1", output.getvalue())
+        self.assertIn("Created 0 properties; filled in 0 parcel IDs; 0 already on file; 1 conflicts", output.getvalue())
         self.assertIn(
             "Line 2, 14 Lake Colony Dr NE: Parcel 01-0141-0-003-0 is on file as 14 Lake Colony Dr.", errors.getvalue()
         )
@@ -254,6 +293,24 @@ class CountyImportAdminTests(TestCase):
         )
         self.assertContains(response, "Properties changed after that review")
         self.assertFalse(Property.objects.filter(street="Colony Ter").exists())
+
+    def test_posting_an_old_form_again_skips_rows_already_imported(self, fetch_parcels):
+        review = self.client.get(self.url).context
+        first, second = (str(entry.index) for entry in review["new_rows"][:2])
+        self.client.post(self.url, {"rows": review["signed_rows"], "selected": [first]})
+
+        response = self.client.post(self.url, {"rows": review["signed_rows"], "selected": [first, second]}, follow=True)
+        self.assertContains(response, "created 1 properties and filled in 0 parcel IDs. Skipped 1 already imported.")
+        self.assertEqual(Property.objects.count(), 3)
+
+    def test_changes_during_the_import_show_a_fresh_review(self, fetch_parcels):
+        review = self.client.get(self.url).context
+        selected = [str(entry.index) for entry in review["new_rows"]]
+        with patch("community.admin.apply_import", side_effect=ImportChangedError("Changed.")):
+            response = self.client.post(self.url, {"rows": review["signed_rows"], "selected": selected}, follow=True)
+        self.assertRedirects(response, self.url)
+        self.assertContains(response, "Nothing was imported.")
+        self.assertEqual(Property.objects.count(), 1)
 
     def test_rows_not_selected_may_change_without_stopping_the_import(self, fetch_parcels):
         home = Property.objects.create(house_number="1060", street="Colony Cir")

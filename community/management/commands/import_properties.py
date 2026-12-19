@@ -3,7 +3,7 @@ import csv
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from community.property_import import CONFLICT, apply_import, clean_row, plan_import
+from community.property_import import CONFLICT, ON_FILE, ImportChangedError, apply_import, clean_row, plan_import
 
 
 class Command(BaseCommand):
@@ -27,13 +27,20 @@ class Command(BaseCommand):
             if not cleaned["house_number"] or not cleaned["street"]:
                 raise CommandError(f"Line {line}: house_number and street are required.")
 
-        with transaction.atomic():
-            planned = plan_import(rows)
-            created, filled = apply_import(planned)
-        summary = f"Created {created} properties; skipped {len(planned) - created} already on file."
-        if filled:
-            summary += f" Filled in {filled} missing parcel IDs."
-        self.stdout.write(self.style.SUCCESS(summary))
+        try:
+            with transaction.atomic():
+                planned = plan_import(rows)
+                created, filled = apply_import(planned)
+        except ImportChangedError as exc:
+            raise CommandError(f"{exc} Nothing was imported; run the import again.") from exc
+        on_file = sum(1 for entry in planned if entry.action == ON_FILE)
+        conflicts = sum(1 for entry in planned if entry.action == CONFLICT)
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Created {created} properties; filled in {filled} parcel IDs; {on_file} already on file; "
+                f"{conflicts} conflicts to check."
+            )
+        )
         for entry in planned:
             if entry.action == CONFLICT:
                 self.stderr.write(self.style.WARNING(f"Line {entry.index + 2}, {entry.address}: {entry.detail}"))

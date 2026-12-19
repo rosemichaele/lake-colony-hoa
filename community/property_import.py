@@ -7,7 +7,7 @@ changing anything, so the board can review an import before it is applied.
 
 from dataclasses import dataclass
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
 from .models import Property, normalize_house_number
 
@@ -31,6 +31,10 @@ def clean_row(row):
 def parcel_key(parcel_id):
     """Return a parcel ID reduced to its letters and digits, so differently punctuated IDs compare equal."""
     return "".join(char for char in parcel_id or "" if char.isalnum()).upper()
+
+
+class ImportChangedError(Exception):
+    """Raised when properties change during an import, so the plan no longer holds; nothing is imported."""
 
 
 @dataclass
@@ -140,24 +144,33 @@ def apply_import(planned, selected=None):
 
     Returns:
         A ``(created, filled)`` tuple counting properties created and parcel IDs filled in.
+
+    Raises:
+        ImportChangedError: If another change got there first: a property with the same address or parcel ID was
+            created, or a parcel ID was filled in, after planning. Nothing is imported.
     """
     created = filled = 0
-    with transaction.atomic():
-        for entry in planned:
-            if selected is not None and entry.index not in selected:
-                continue
-            row = entry.row
-            if entry.action == CREATE:
-                Property.objects.create(
-                    house_number=row["house_number"],
-                    street=row["street"],
-                    lot=row["lot"],
-                    parcel_id=row["parcel_id"] or None,
-                    notes=row["notes"],
-                )
-                created += 1
-            elif entry.action == FILL_PARCEL:
-                entry.existing.parcel_id = row["parcel_id"]
-                entry.existing.save(update_fields=["parcel_id"])
-                filled += 1
+    try:
+        with transaction.atomic():
+            for entry in planned:
+                if selected is not None and entry.index not in selected:
+                    continue
+                row = entry.row
+                if entry.action == CREATE:
+                    Property.objects.create(
+                        house_number=row["house_number"],
+                        street=row["street"],
+                        lot=row["lot"],
+                        parcel_id=row["parcel_id"] or None,
+                        notes=row["notes"],
+                    )
+                    created += 1
+                elif entry.action == FILL_PARCEL:
+                    # Only fill a parcel ID that is still blank, so a concurrent fill is never overwritten.
+                    blank = Property.objects.filter(pk=entry.existing.pk, parcel_id__isnull=True)
+                    if not blank.update(parcel_id=row["parcel_id"]):
+                        raise ImportChangedError(f"{entry.existing} was given a parcel ID during the import.")
+                    filled += 1
+    except IntegrityError as exc:
+        raise ImportChangedError("A property with the same address or parcel ID was added during the import.") from exc
     return created, filled
