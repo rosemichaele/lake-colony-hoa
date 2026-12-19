@@ -324,7 +324,8 @@ class PropertyAdmin(admin.ModelAdmin):
             self.message_user(request, f"{exc} Try again later.", messages.ERROR)
             return redirect(changelist_url)
         planned = plan_import(rows)
-        matched = {entry.existing.pk for entry in planned if entry.existing is not None}
+        # Homes a row refers to are in the county's list, even when the row is a conflict between two of them.
+        matched = {prop.pk for entry in planned for prop in (entry.existing, entry.also) if prop is not None}
         return render(
             request,
             "admin/community/property/county_import.html",

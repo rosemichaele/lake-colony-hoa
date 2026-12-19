@@ -5,6 +5,7 @@ in the county's subdivision table, so every parcel with that subdivision number 
 """
 
 import json
+from http.client import HTTPException
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -44,14 +45,26 @@ def fetch_parcels(timeout=30):
     try:
         with urlopen(request, timeout=timeout) as response:
             data = json.load(response)
-    except (OSError, ValueError) as exc:
+    # HTTPException covers a response cut off partway (IncompleteRead), which is not an OSError.
+    except (OSError, ValueError, HTTPException) as exc:
         raise CountyDataError(f"Could not get Cobb County's parcel records: {exc}") from exc
-    if not isinstance(data, dict) or "error" in data or "features" not in data:
-        message = data.get("error", {}).get("message") if isinstance(data, dict) else None
+    if not isinstance(data, dict) or "error" in data:
+        error = data.get("error") if isinstance(data, dict) else None
+        message = error.get("message") if isinstance(error, dict) else None
         raise CountyDataError(f"Cobb County's parcel server returned an error: {message or 'unexpected response'}")
     if data.get("exceededTransferLimit"):
         raise CountyDataError("Cobb County's parcel server returned only part of the subdivision.")
-    return [feature.get("attributes") or {} for feature in data["features"]]
+    features = data.get("features")
+    if not isinstance(features, list) or not all(
+        isinstance(feature, dict) and isinstance(feature.get("attributes"), dict) for feature in features
+    ):
+        raise CountyDataError("Cobb County's parcel server returned an error: unexpected response")
+    return [feature["attributes"] for feature in features]
+
+
+def _text(value):
+    """Return a county attribute as stripped text, treating a missing value as empty."""
+    return "" if value is None else str(value).strip()
 
 
 def format_street(situs_address, house_number):
@@ -59,7 +72,7 @@ def format_street(situs_address, house_number):
 
     Directions such as ``NE`` stay in capitals; every other word is capitalized.
     """
-    words = (situs_address or "").split()
+    words = _text(situs_address).split()
     if words and words[0] == house_number:
         words = words[1:]
     return " ".join(word if word in DIRECTIONS else word.capitalize() for word in words)
@@ -67,7 +80,7 @@ def format_street(situs_address, house_number):
 
 def format_parcel_id(pin):
     """Return a county PIN in its dashed form, such as ``01014100220`` → ``01-0141-0-022-0``."""
-    pin = (pin or "").strip()
+    pin = _text(pin)
     if len(pin) == 11 and pin.isdigit():
         return f"{pin[:2]}-{pin[2:6]}-{pin[6]}-{pin[7:10]}-{pin[10]}"
     return pin
@@ -81,7 +94,10 @@ def needs_membership_check(street):
 
 def parcel_to_row(attributes):
     """Turn a county parcel's attributes into an import row, or None if the parcel has no street address."""
-    house_number = str(attributes.get("ST_NUMBER") or "").strip()
+    number = attributes.get("ST_NUMBER")
+    if isinstance(number, float) and number.is_integer():
+        number = int(number)
+    house_number = _text(number)
     street = format_street(attributes.get("SITUS_ADDR"), house_number)
     if not house_number or house_number == "0" or not street:
         return None
@@ -93,7 +109,7 @@ def parcel_to_row(attributes):
     return {
         "house_number": house_number,
         "street": street,
-        "lot": (attributes.get("LOTNUM") or "").strip(),
+        "lot": _text(attributes.get("LOTNUM")),
         "parcel_id": format_parcel_id(attributes.get("PIN")),
         "notes": " ".join(notes),
     }

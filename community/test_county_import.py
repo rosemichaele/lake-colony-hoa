@@ -1,8 +1,9 @@
 import json
+from http.client import IncompleteRead
 from io import BytesIO, StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from urllib.error import URLError
 
 from django.contrib.auth import get_user_model
@@ -46,6 +47,12 @@ class CountyParcelTests(SimpleTestCase):
         self.assertFalse(county.needs_membership_check("Willeo Rd"))
         self.assertFalse(county.needs_membership_check("Little Colony Dr"))
 
+    def test_attributes_of_other_types_are_read_as_text(self):
+        row = county.parcel_to_row(
+            {"PIN": 1014100220, "ST_NUMBER": 1060.0, "SITUS_ADDR": "1060 COLONY CIR", "LOTNUM": 38}
+        )
+        self.assertEqual((row["house_number"], row["street"], row["lot"]), ("1060", "Colony Cir", "38"))
+
     def test_unusual_parcel_ids_are_kept_as_given(self):
         self.assertEqual(county.format_parcel_id(" 16-0001 "), "16-0001")
 
@@ -61,9 +68,16 @@ class CountyParcelTests(SimpleTestCase):
 
     @patch("community.county.urlopen")
     def test_fetch_errors_are_reported_plainly(self, urlopen):
+        truncated = MagicMock()
+        truncated.__enter__.return_value.read.side_effect = IncompleteRead(b'{"features": [')
         for response in (
             URLError("timed out"),
+            truncated,
             county_response({"error": {"code": 400, "message": "Invalid query"}}),
+            county_response({"error": "Invalid query"}),
+            county_response({"features": None}),
+            county_response({"features": ["not an object"]}),
+            county_response({"features": [{"attributes": None}]}),
             county_response({"features": [], "exceededTransferLimit": True}),
             county_response(["not", "an", "object"]),
         ):
@@ -103,6 +117,12 @@ class PlanImportTests(TestCase):
         self.assertEqual(missing_parcel.parcel_id, "01-0141-0-002-0")
         self.assertEqual(Property.objects.get(house_number="16").notes, "Vacant")
         self.assertFalse(Property.objects.filter(street="Lake Colony Dr NE").exists())
+
+    def test_a_conflict_between_two_homes_on_file_refers_to_both(self):
+        by_address = Property.objects.create(house_number="12", street="Colony Cir")
+        by_parcel = Property.objects.create(house_number="14", street="Colony Cir", parcel_id="01-0141-0-002-0")
+        [entry] = plan_import([{"house_number": "12", "street": "Colony Cir", "parcel_id": "01-0141-0-002-0"}])
+        self.assertEqual((entry.action, entry.existing, entry.also), (CONFLICT, by_address, by_parcel))
 
     def test_differing_parcel_ids_for_one_home_fill_it_once_and_flag_the_rest(self):
         home = Property.objects.create(house_number="12", street="Colony Cir")
@@ -248,6 +268,13 @@ class CountyImportAdminTests(TestCase):
         self.assertContains(response, "1 Colony Pl")
         self.assertEqual(Property.objects.count(), 2)
         self.assertIsNone(Property.objects.get(house_number="1060").parcel_id)
+
+    def test_homes_in_a_conflict_are_not_listed_as_missing_from_the_county(self, fetch_parcels):
+        Property.objects.create(house_number="1060", street="Colony Cir")
+        Property.objects.create(house_number="1062", street="Colony Cir", parcel_id="01-0141-0-022-0")
+        response = self.client.get(self.url)
+        self.assertContains(response, "Check by hand (1)")
+        self.assertEqual(list(response.context["not_in_county"]), [self.extra])
 
     def test_import_applies_only_the_selected_rows_from_the_review(self, fetch_parcels):
         signed_rows = self.client.get(self.url).context["signed_rows"]

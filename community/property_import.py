@@ -46,6 +46,8 @@ class PlannedRow:
     action: str
     existing: Property | None = None
     detail: str = ""
+    # For a conflict between two homes on file, the one the row's parcel ID belongs to; existing is the other.
+    also: Property | None = None
 
     @property
     def address(self):
@@ -87,7 +89,9 @@ def plan_import(rows):
                 by_parcel[key] = entry
         elif parcel_match is not None and (address_match is None or _home(address_match) != _home(parcel_match)):
             detail = f"Parcel {row['parcel_id']} is {_describe(parcel_match)}."
-            entry = PlannedRow(index, row, CONFLICT, _property(address_match or parcel_match), detail)
+            existing = _property(address_match or parcel_match)
+            also = _property(parcel_match) if address_match is not None else None
+            entry = PlannedRow(index, row, CONFLICT, existing, detail, also if also != existing else None)
         else:
             current_parcel = _parcel_id(address_match)
             if key and not current_parcel and isinstance(address_match, Property):
