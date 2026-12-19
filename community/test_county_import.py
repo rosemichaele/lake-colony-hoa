@@ -239,6 +239,22 @@ class CountyImportAdminTests(TestCase):
         self.assertEqual(Property.objects.count(), 2)
         self.assertFalse(Property.objects.filter(street="Colony Cir").exists())
 
+    def test_import_stops_if_a_new_home_would_be_created_with_different_values(self, fetch_parcels):
+        fetch_parcels.return_value = [
+            {"PIN": None, "ST_NUMBER": 1500, "SITUS_ADDR": "1500 COLONY TER", "LOTNUM": "1E", "FMV_BLDG": 1},
+            {"PIN": "01014100500", "ST_NUMBER": 1500, "SITUS_ADDR": "1500 COLONY TER", "LOTNUM": "1E", "FMV_BLDG": 1},
+        ]
+        review = self.client.get(self.url).context
+        [new_home] = review["new_rows"]
+        self.assertEqual(new_home.row["parcel_id"], "01-0141-0-050-0")
+        Property.objects.create(house_number="9", street="Colony Pl", parcel_id="01-0141-0-050-0")
+
+        response = self.client.post(
+            self.url, {"rows": review["signed_rows"], "selected": [str(new_home.index)]}, follow=True
+        )
+        self.assertContains(response, "Properties changed after that review")
+        self.assertFalse(Property.objects.filter(street="Colony Ter").exists())
+
     def test_rows_not_selected_may_change_without_stopping_the_import(self, fetch_parcels):
         home = Property.objects.create(house_number="1060", street="Colony Cir")
         review = self.client.get(self.url).context
@@ -260,11 +276,13 @@ class CountyImportAdminTests(TestCase):
         self.assertRedirects(response, reverse("admin:community_property_changelist"))
         self.assertContains(response, "Could not get Cobb County&#x27;s parcel records. Try again later.")
 
-    def test_staff_without_add_permission_cannot_check_or_import(self, fetch_parcels):
-        viewer = get_user_model().objects.create_user("viewer", is_staff=True)
-        viewer.user_permissions.add(Permission.objects.get(codename="view_property"))
-        self.client.force_login(viewer)
-        self.assertEqual(self.client.get(self.url).status_code, 403)
-        self.assertEqual(self.client.post(self.url, {"rows": "", "selected": ["0"]}).status_code, 403)
-        self.assertNotContains(self.client.get(reverse("admin:community_property_changelist")), self.url)
+    def test_staff_without_add_and_change_permission_cannot_check_or_import(self, fetch_parcels):
+        for codenames in (["view_property"], ["view_property", "add_property"]):
+            with self.subTest(codenames=codenames):
+                staff = get_user_model().objects.create_user("-".join(codenames), is_staff=True)
+                staff.user_permissions.add(*Permission.objects.filter(codename__in=codenames))
+                self.client.force_login(staff)
+                self.assertEqual(self.client.get(self.url).status_code, 403)
+                self.assertEqual(self.client.post(self.url, {"rows": "", "selected": ["0"]}).status_code, 403)
+                self.assertNotContains(self.client.get(reverse("admin:community_property_changelist")), self.url)
         fetch_parcels.assert_not_called()

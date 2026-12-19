@@ -215,8 +215,12 @@ def move_out(modeladmin, request, queryset):
 
 
 def review_key(entry):
-    """Return what a planned import row does and to which property, to check it against the board's review."""
-    return [entry.action, entry.existing.pk if entry.existing is not None else None]
+    """Return what a planned import row does, to which property and with which values, to check against the review.
+
+    The values matter as well as the action: planning can give a new home the parcel ID of a later row, and a change
+    to that must invalidate the review too.
+    """
+    return [entry.action, entry.existing.pk if entry.existing is not None else None, entry.row]
 
 
 @admin.register(Property)
@@ -244,6 +248,15 @@ class PropertyAdmin(admin.ModelAdmin):
         )
         return [guide, county_import, *super().get_urls()]
 
+    def can_import_from_county(self, request):
+        """Return whether the user may check the county records and import from them: both add and change."""
+        return self.has_add_permission(request) and self.has_change_permission(request)
+
+    def changelist_view(self, request, extra_context=None):
+        """Show the property list, with the county check link only for staff who can use it."""
+        extra_context = {**(extra_context or {}), "can_import_from_county": self.can_import_from_county(request)}
+        return super().changelist_view(request, extra_context)
+
     def county_import_view(self, request):
         """Show the county's Lake Colony parcels next to the properties on file, then import the ones selected.
 
@@ -253,7 +266,7 @@ class PropertyAdmin(admin.ModelAdmin):
         since the review, for example because someone edited the property it fills in, nothing is imported and the
         board is shown a fresh review.
         """
-        if not (self.has_add_permission(request) and self.has_change_permission(request)):
+        if not self.can_import_from_county(request):
             raise PermissionDenied
         changelist_url = reverse("admin:community_property_changelist")
 
