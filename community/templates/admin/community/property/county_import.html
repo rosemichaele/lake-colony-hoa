@@ -58,14 +58,14 @@
 
 <h2>Check by hand ({{ conflict_rows|length }})</h2>
 {% if conflict_rows %}
-<p>The county's address and parcel ID don't match what's on file. These aren't imported. Open the property and correct it if the county is right.</p>
+<p>The county's address and parcel ID don't match what's on file, or another home in the county's list. These aren't imported. Open the property and correct it if the county is right.</p>
 <table>
   <thead><tr><th>County address</th><th>Lot</th><th>Problem</th></tr></thead>
   <tbody>
     {% for entry in conflict_rows %}
     <tr>
       <td>{{ entry.address }}</td><td>{{ entry.row.lot }}</td>
-      <td>{{ entry.detail }} <a href="{% url 'admin:community_property_change' entry.existing.pk %}">Open {{ entry.existing }}</a></td>
+      <td>{{ entry.detail }}{% if entry.existing %} <a href="{% url 'admin:community_property_change' entry.existing.pk %}">Open {{ entry.existing }}</a>{% endif %}</td>
     </tr>
     {% endfor %}
   </tbody>

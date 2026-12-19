@@ -30,8 +30,9 @@ admin.site.login_form = AdminLoginForm
 
 User = get_user_model()
 
-# The county rows are carried from the review page to the import in a signed form field, so the board imports exactly
-# what it reviewed. The signature stops the rows being altered in between; they expire after an hour.
+# The county rows, and what the review planned for each, are carried from the review page to the import in a signed form
+# field, so the board imports exactly what it reviewed. The signature stops them being altered in between; they expire
+# after an hour.
 COUNTY_ROWS_SALT = "community.property.county-import"
 COUNTY_ROWS_MAX_AGE = 60 * 60
 
@@ -213,6 +214,11 @@ def move_out(modeladmin, request, queryset):
     return signup_letters_response(request, [prop for prop in properties if str(prop) not in failed], notices)
 
 
+def review_key(entry):
+    """Return what a planned import row does and to which property, to check it against the board's review."""
+    return [entry.action, entry.existing.pk if entry.existing is not None else None]
+
+
 @admin.register(Property)
 class PropertyAdmin(admin.ModelAdmin):
     list_display = ("__str__", "lot", "parcel_id", "account_count", "is_active", "formatted_signup_code")
@@ -243,7 +249,9 @@ class PropertyAdmin(admin.ModelAdmin):
 
         A GET fetches the county's records and shows what importing them would do: new homes, missing parcel IDs to
         fill in, conflicts to check by hand, and homes on file that the county doesn't list. Nothing changes until the
-        board posts the form, which imports only the rows it left selected.
+        board posts the form, which imports only the rows it left selected. If what a selected row would do has changed
+        since the review, for example because someone edited the property it fills in, nothing is imported and the
+        board is shown a fresh review.
         """
         if not (self.has_add_permission(request) and self.has_change_permission(request)):
             raise PermissionDenied
@@ -251,7 +259,7 @@ class PropertyAdmin(admin.ModelAdmin):
 
         if request.method == "POST":
             try:
-                rows = signing.loads(request.POST.get("rows", ""), salt=COUNTY_ROWS_SALT, max_age=COUNTY_ROWS_MAX_AGE)
+                review = signing.loads(request.POST.get("rows", ""), salt=COUNTY_ROWS_SALT, max_age=COUNTY_ROWS_MAX_AGE)
             except signing.BadSignature:
                 self.message_user(
                     request,
@@ -261,7 +269,17 @@ class PropertyAdmin(admin.ModelAdmin):
                 return redirect(request.path)
             selected = {int(index) for index in request.POST.getlist("selected") if index.isdigit()}
             with transaction.atomic():
-                created, filled = apply_import(plan_import(rows), selected)
+                planned = plan_import(review["rows"])
+                reviewed = review["plan"]
+                if any(review_key(entry) != reviewed[entry.index] for entry in planned if entry.index in selected):
+                    self.message_user(
+                        request,
+                        "Properties changed after that review, so here are the county records again. "
+                        "Nothing was imported.",
+                        messages.WARNING,
+                    )
+                    return redirect(request.path)
+                created, filled = apply_import(planned, selected)
             self.message_user(
                 request,
                 f"Imported from Cobb County: created {created} properties and filled in {filled} parcel IDs.",
@@ -289,7 +307,11 @@ class PropertyAdmin(admin.ModelAdmin):
                 "conflict_rows": [entry for entry in planned if entry.action == CONFLICT],
                 "on_file_count": sum(1 for entry in planned if entry.action == ON_FILE),
                 "not_in_county": Property.objects.exclude(pk__in=matched),
-                "signed_rows": signing.dumps(rows, salt=COUNTY_ROWS_SALT, compress=True),
+                "signed_rows": signing.dumps(
+                    {"rows": rows, "plan": [review_key(entry) for entry in planned]},
+                    salt=COUNTY_ROWS_SALT,
+                    compress=True,
+                ),
             },
         )
 

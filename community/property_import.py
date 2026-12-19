@@ -52,9 +52,10 @@ class PlannedRow:
 def plan_import(rows):
     """Work out what importing the rows would do, without changing anything.
 
-    A row is matched to a property on file by address (ignoring capitalization) or by parcel ID. Unmatched rows are
-    created; a matched property missing its parcel ID gets the row's. A row whose address and parcel ID point at
-    different properties, or whose parcel ID differs from the one on file, is a conflict and is never applied.
+    Each row is matched by address (ignoring capitalization) and by parcel ID, both against the properties on file
+    and against earlier rows of the same import. Unmatched rows are created; a matched home missing its parcel ID
+    gets the row's, whether it is on file or created by an earlier row. A row whose address and parcel ID point at
+    different homes, or whose parcel ID differs from the home's, is a conflict and is never applied.
 
     Args:
         rows: Dicts with ``house_number`` and ``street`` and optional ``lot``, ``parcel_id`` and ``notes``.
@@ -63,39 +64,71 @@ def plan_import(rows):
         A list of PlannedRow, one per row and in the same order.
     """
     properties = list(Property.objects.all())
+    # Each map holds either a Property on file or the PlannedRow of an earlier row that creates or changes a home.
+    # Planned rows shadow the properties they change, so later rows see the parcel ID an earlier row fills in.
     by_address = {(prop.house_number, prop.street.lower()): prop for prop in properties}
     by_parcel = {parcel_key(prop.parcel_id): prop for prop in properties if prop.parcel_id}
-    pending_addresses, pending_parcels = set(), set()
     planned = []
     for index, raw in enumerate(rows):
         row = clean_row(raw)
         address = (row["house_number"], row["street"].lower())
         key = parcel_key(row["parcel_id"])
-        existing = by_address.get(address)
+        address_match = by_address.get(address)
         parcel_match = by_parcel.get(key) if key else None
 
-        if address in pending_addresses or (key and key in pending_parcels):
-            planned.append(PlannedRow(index, row, ON_FILE, detail="Listed earlier in this import."))
-        elif existing is None and parcel_match is None:
-            planned.append(PlannedRow(index, row, CREATE))
-            pending_addresses.add(address)
+        if address_match is None and parcel_match is None:
+            entry = PlannedRow(index, row, CREATE)
+            by_address[address] = entry
             if key:
-                pending_parcels.add(key)
-        elif existing is None:
-            detail = f"Parcel {row['parcel_id']} is on file as {parcel_match}."
-            planned.append(PlannedRow(index, row, CONFLICT, parcel_match, detail))
-        elif parcel_match is not None and parcel_match.pk != existing.pk:
-            detail = f"Parcel {row['parcel_id']} is on file as {parcel_match}."
-            planned.append(PlannedRow(index, row, CONFLICT, existing, detail))
-        elif key and not existing.parcel_id:
-            planned.append(PlannedRow(index, row, FILL_PARCEL, existing))
-            pending_parcels.add(key)
-        elif key and parcel_key(existing.parcel_id) != key:
-            detail = f"On file with parcel {existing.parcel_id}, but this import lists {row['parcel_id']}."
-            planned.append(PlannedRow(index, row, CONFLICT, existing, detail))
+                by_parcel[key] = entry
+        elif parcel_match is not None and (address_match is None or _home(address_match) != _home(parcel_match)):
+            detail = f"Parcel {row['parcel_id']} is {_describe(parcel_match)}."
+            entry = PlannedRow(index, row, CONFLICT, _property(address_match or parcel_match), detail)
         else:
-            planned.append(PlannedRow(index, row, ON_FILE, existing))
+            current_parcel = _parcel_id(address_match)
+            if key and not current_parcel and isinstance(address_match, Property):
+                entry = PlannedRow(index, row, FILL_PARCEL, address_match)
+                by_address[address] = by_parcel[key] = entry
+            elif key and not current_parcel:
+                # An earlier row creates this home without a parcel ID: give it this row's.
+                address_match.row["parcel_id"] = row["parcel_id"]
+                by_parcel[key] = address_match
+                entry = PlannedRow(index, row, ON_FILE, detail="Listed earlier in this import; adds its parcel ID.")
+            elif key and parcel_key(current_parcel) != key:
+                description = _describe(address_match)
+                detail = f"{description[0].upper()}{description[1:]} with parcel {current_parcel}."
+                entry = PlannedRow(index, row, CONFLICT, _property(address_match), detail)
+            elif isinstance(address_match, Property):
+                entry = PlannedRow(index, row, ON_FILE, address_match)
+            else:
+                entry = PlannedRow(index, row, ON_FILE, _property(address_match), "Listed earlier in this import.")
+        planned.append(entry)
     return planned
+
+
+def _property(match):
+    """Return the property on file behind a match, or None for a home an earlier row creates."""
+    return match if isinstance(match, Property) else match.existing
+
+
+def _home(match):
+    """Return an identity for the home a match refers to, the same for a property and a planned change to it."""
+    prop = _property(match)
+    return ("property", prop.pk) if prop is not None else ("row", match.index)
+
+
+def _parcel_id(match):
+    """Return the parcel ID a matched home has, or will have once the earlier rows of the import are applied."""
+    return match.parcel_id if isinstance(match, Property) else match.row["parcel_id"]
+
+
+def _describe(match):
+    """Describe where a matched home comes from, for conflict details."""
+    if isinstance(match, Property):
+        return f"on file as {match}"
+    if match.action == CREATE:
+        return f"listed earlier in this import for {match.address}"
+    return f"given to {match.existing} earlier in this import"
 
 
 def apply_import(planned, selected=None):

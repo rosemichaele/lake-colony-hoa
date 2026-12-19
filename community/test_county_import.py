@@ -98,6 +98,45 @@ class PlanImportTests(TestCase):
         self.assertEqual(Property.objects.get(house_number="16").notes, "Vacant")
         self.assertFalse(Property.objects.filter(street="Lake Colony Dr NE").exists())
 
+    def test_differing_parcel_ids_for_one_home_fill_it_once_and_flag_the_rest(self):
+        home = Property.objects.create(house_number="12", street="Colony Cir")
+        rows = [
+            {"house_number": "12", "street": "Colony Cir", "parcel_id": "01-0141-0-002-0"},
+            {"house_number": "12", "street": "colony cir", "parcel_id": "01-0141-0-007-0"},
+            {"house_number": "12", "street": "Colony Cir", "parcel_id": "01014100020"},
+        ]
+        planned = plan_import(rows)
+        self.assertEqual([entry.action for entry in planned], [FILL_PARCEL, CONFLICT, ON_FILE])
+        self.assertIn("Given to 12 Colony Cir earlier in this import with parcel 01-0141-0-002-0", planned[1].detail)
+        self.assertEqual(apply_import(planned), (0, 1))
+        home.refresh_from_db()
+        self.assertEqual(home.parcel_id, "01-0141-0-002-0")
+
+    def test_parcel_ids_reused_within_an_import_are_flagged(self):
+        rows = [
+            {"house_number": "20", "street": "Colony Ter", "parcel_id": "01-0141-0-020-0"},
+            {"house_number": "22", "street": "Colony Ter", "parcel_id": "01-0141-0-020-0"},
+        ]
+        planned = plan_import(rows)
+        self.assertEqual([entry.action for entry in planned], [CREATE, CONFLICT])
+        self.assertIsNone(planned[1].existing)
+        self.assertEqual(
+            planned[1].detail, "Parcel 01-0141-0-020-0 is listed earlier in this import for 20 Colony Ter."
+        )
+        self.assertEqual(apply_import(planned), (1, 0))
+        self.assertFalse(Property.objects.filter(house_number="22").exists())
+
+    def test_a_later_row_adds_the_parcel_id_to_a_home_created_earlier(self):
+        rows = [
+            {"house_number": "30", "street": "Lake Rdg"},
+            {"house_number": "30", "street": "Lake Rdg", "parcel_id": "01-0141-0-030-0"},
+            {"house_number": "30", "street": "Lake Rdg", "parcel_id": "01-0141-0-031-0"},
+        ]
+        planned = plan_import(rows)
+        self.assertEqual([entry.action for entry in planned], [CREATE, ON_FILE, CONFLICT])
+        self.assertEqual(apply_import(planned), (1, 0))
+        self.assertEqual(Property.objects.get(house_number="30").parcel_id, "01-0141-0-030-0")
+
     def test_apply_import_only_applies_selected_rows(self):
         rows = [{"house_number": "1", "street": "Colony Pl"}, {"house_number": "2", "street": "Colony Pl"}]
         self.assertEqual(apply_import(plan_import(rows), selected={1}), (1, 0))
@@ -186,6 +225,28 @@ class CountyImportAdminTests(TestCase):
             (imported.street, imported.lot, imported.notes), ("Colony Dr NE", "13C", county.VACANT_LOT_NOTE)
         )
         self.assertEqual(Property.objects.count(), 2)
+
+    def test_import_stops_if_a_reviewed_row_would_now_do_something_else(self, fetch_parcels):
+        home = Property.objects.create(house_number="1060", street="Colony Cir")
+        review = self.client.get(self.url).context
+        self.assertEqual([entry.existing for entry in review["fill_rows"]], [home])
+        Property.objects.filter(pk=home.pk).update(street="Colony Circle")
+
+        selected = [str(entry.index) for entry in (*review["new_rows"], *review["fill_rows"])]
+        response = self.client.post(self.url, {"rows": review["signed_rows"], "selected": selected}, follow=True)
+        self.assertRedirects(response, self.url)
+        self.assertContains(response, "Properties changed after that review")
+        self.assertEqual(Property.objects.count(), 2)
+        self.assertFalse(Property.objects.filter(street="Colony Cir").exists())
+
+    def test_rows_not_selected_may_change_without_stopping_the_import(self, fetch_parcels):
+        home = Property.objects.create(house_number="1060", street="Colony Cir")
+        review = self.client.get(self.url).context
+        Property.objects.filter(pk=home.pk).update(street="Colony Circle")
+
+        selected = [str(entry.index) for entry in review["new_rows"]]
+        response = self.client.post(self.url, {"rows": review["signed_rows"], "selected": selected}, follow=True)
+        self.assertContains(response, "created 2 properties and filled in 0 parcel IDs")
 
     def test_altered_rows_are_rejected(self, fetch_parcels):
         signed_rows = self.client.get(self.url).context["signed_rows"]
