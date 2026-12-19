@@ -20,7 +20,7 @@ maintenance. To build a server from scratch, see [deployment.md](deployment.md).
 
 | What | Where |
 | --- | --- |
-| Server | DigitalOcean droplet `lakecolony-test`, Ubuntu 24.04 LTS, Basic 1 GB, public IPv4 `162.243.104.142` |
+| Server | DigitalOcean droplet `lakecolony`, Ubuntu 24.04 LTS, Basic 1 GB, public IPv4 `162.243.104.142` |
 | Production | https://new.lakecolonyhoa.com/ (`/srv/lakecolony`, `lakecolony.service`, port 8000) |
 | Staging | https://staging.lakecolonyhoa.com/ (`/srv/lakecolony-staging`, `lakecolony-staging.service`, port 8001) |
 | Review | https://review.lakecolonyhoa.com/ (`/srv/lakecolony-review`, `lakecolony-review.service`, port 8002) |
