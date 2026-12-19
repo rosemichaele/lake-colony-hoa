@@ -1,0 +1,88 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Home</a> &rsaquo;
+  <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a> &rsaquo;
+  <a href="{% url 'admin:community_property_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a> &rsaquo;
+  Check Cobb County records
+</div>
+{% endblock %}
+{% block content %}
+<p>Cobb County lists {{ county_count }} home{{ county_count|pluralize }} in Lake Colony. {{ on_file_count }} {% if on_file_count == 1 %}is{% else %}are{% endif %} already on file and won't change. Review the rest below, clear any you don't want, and click <strong>Import selected</strong>. Nothing changes until you do. Existing homes, codes and residents are never changed, apart from filling in a missing parcel ID. <a href="{% url 'admin:community_property_guide' %}#updating-the-address-list">More about updating the address list</a>.</p>
+<form method="post">
+  {% csrf_token %}
+  <input type="hidden" name="rows" value="{{ signed_rows }}">
+
+  <h2>New homes ({{ new_rows|length }})</h2>
+  {% if new_rows %}
+  <p>These will be added as active properties with new household codes. Notes come from the county data; uncheck <strong>Active</strong> on any home that turns out not to be part of the HOA.</p>
+  <table>
+    <thead><tr><th>Import</th><th>Address</th><th>Lot</th><th>Parcel ID</th><th>Notes</th></tr></thead>
+    <tbody>
+      {% for entry in new_rows %}
+      <tr>
+        <td><input type="checkbox" name="selected" value="{{ entry.index }}" checked aria-label="Import {{ entry.address }}"></td>
+        <td>{{ entry.address }}</td><td>{{ entry.row.lot }}</td><td>{{ entry.row.parcel_id }}</td><td>{{ entry.row.notes }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>None. Every home the county lists is already on file.</p>
+  {% endif %}
+
+  <h2>Parcel IDs to fill in ({{ fill_rows|length }})</h2>
+  {% if fill_rows %}
+  <table>
+    <thead><tr><th>Import</th><th>Property</th><th>Parcel ID</th></tr></thead>
+    <tbody>
+      {% for entry in fill_rows %}
+      <tr>
+        <td><input type="checkbox" name="selected" value="{{ entry.index }}" checked aria-label="Fill in the parcel ID for {{ entry.existing }}"></td>
+        <td><a href="{% url 'admin:community_property_change' entry.existing.pk %}">{{ entry.existing }}</a></td><td>{{ entry.row.parcel_id }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>None.</p>
+  {% endif %}
+
+  {% if new_rows or fill_rows %}
+  <div class="submit-row">
+    <input type="submit" class="default" value="Import selected">
+    <a href="{% url 'admin:community_property_changelist' %}" class="button cancel-link">Cancel</a>
+  </div>
+  {% endif %}
+</form>
+
+<h2>Check by hand ({{ conflict_rows|length }})</h2>
+{% if conflict_rows %}
+<p>The county's address and parcel ID don't match what's on file. These aren't imported. Open the property and correct it if the county is right.</p>
+<table>
+  <thead><tr><th>County address</th><th>Lot</th><th>Problem</th></tr></thead>
+  <tbody>
+    {% for entry in conflict_rows %}
+    <tr>
+      <td>{{ entry.address }}</td><td>{{ entry.row.lot }}</td>
+      <td>{{ entry.detail }} <a href="{% url 'admin:community_property_change' entry.existing.pk %}">Open {{ entry.existing }}</a></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>None.</p>
+{% endif %}
+
+<h2>On file but not in the county's list ({{ not_in_county|length }})</h2>
+{% if not_in_county %}
+<p>These may have been added by hand or had an address change. Nothing happens to them; uncheck <strong>Active</strong> on any that are no longer homes in the HOA.</p>
+<ul>
+  {% for property in not_in_county %}
+  <li><a href="{% url 'admin:community_property_change' property.pk %}">{{ property }}</a>{% if not property.is_active %} (inactive){% endif %}</li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>None.</p>
+{% endif %}
+{% endblock %}

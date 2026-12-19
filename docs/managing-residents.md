@@ -34,14 +34,9 @@ are active.
 
 ## First-time setup
 
-1. **Load the addresses.** Someone with server access runs this once:
-
-   ```bash
-   python manage.py import_properties lake_colony_properties.csv
-   ```
-
-   The file comes from Cobb County's public parcel records. Running it again is safe: homes already on file are
-   skipped, and any missing parcel IDs are filled in.
+1. **Load the addresses.** In Properties, click **Check county records** at the top right and then **Import
+   selected**. The addresses come from Cobb County's public parcel records (see
+   [Updating the address list](#updating-the-address-list)).
 2. **Review the flagged homes.** Some properties have notes from the county data, such as possible vacant lots and
    homes on Little Willeo Rd whose HOA membership should be confirmed. For any home that isn't part of the HOA, open
    it, uncheck **Active** and save. Inactive homes can't be used to sign up and don't get letters.
@@ -126,5 +121,25 @@ information only; every resident sees the same pages. You can change it on the p
 
 ## Updating the address list
 
-Cobb County updates its parcel records every August. To add new homes, a developer re-runs the county query and then
-`import_properties` with the new file. Existing homes, codes and residents aren't changed.
+Cobb County updates its parcel records every August. Lake Colony is subdivision 1442 in the county's records, and
+the site can compare that list with the properties on file:
+
+1. In Properties, click **Check county records** at the top right. The site fetches the county's list; nothing is
+   changed yet.
+2. Review the page. It shows:
+   - **New homes**: in the county's list but not on file. Notes flag possible vacant lots (no building value in the
+     county records) and homes on Little Willeo Rd whose HOA membership should be confirmed.
+   - **Parcel IDs to fill in**: homes on file that are missing their county parcel ID.
+   - **Check by hand**: the county's address and parcel ID don't match what's on file, for example after a street
+     name change. These are never imported; open the property and correct it if the county is right.
+   - **On file but not in the county's list**: for information only.
+3. Clear the checkbox on anything you don't want, then click **Import selected**. New homes are added as active
+   properties with new household codes. Existing homes, codes and residents aren't changed, apart from filling in a
+   missing parcel ID.
+4. Review the new homes' notes as in [First-time setup](#first-time-setup), then print their letters.
+
+The review is good for an hour; after that, check the county records again. If the county's server can't be reached,
+try again later.
+
+Developers can do the same from the command line: `python manage.py fetch_properties lake_colony_properties.csv`
+writes the county's list as a CSV, and `python manage.py import_properties lake_colony_properties.csv` loads it.

@@ -5,14 +5,18 @@ from django.contrib.admin import helpers
 from django.contrib.admin.forms import AdminAuthenticationForm
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin
+from django.core import signing
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.safestring import mark_safe
 
+from . import county
 from .models import Document, Event, HomePage, Property, Reply, Resident, Topic, generate_signup_code
+from .property_import import CONFLICT, CREATE, FILL_PARCEL, ON_FILE, apply_import, plan_import
 from .throttle import ThrottledAuthenticationMixin
 
 
@@ -25,6 +29,11 @@ admin.site.site_title = "Lake Colony HOA"
 admin.site.login_form = AdminLoginForm
 
 User = get_user_model()
+
+# The county rows are carried from the review page to the import in a signed form field, so the board imports exactly
+# what it reviewed. The signature stops the rows being altered in between; they expire after an hour.
+COUNTY_ROWS_SALT = "community.property.county-import"
+COUNTY_ROWS_MAX_AGE = 60 * 60
 
 
 @admin.register(HomePage)
@@ -224,7 +233,65 @@ class PropertyAdmin(admin.ModelAdmin):
     def get_urls(self):
         """Add the board's guide to managing properties and residents ahead of the default property URLs."""
         guide = path("guide/", self.admin_site.admin_view(self.guide_view), name="community_property_guide")
-        return [guide, *super().get_urls()]
+        county_import = path(
+            "county/", self.admin_site.admin_view(self.county_import_view), name="community_property_county_import"
+        )
+        return [guide, county_import, *super().get_urls()]
+
+    def county_import_view(self, request):
+        """Show the county's Lake Colony parcels next to the properties on file, then import the ones selected.
+
+        A GET fetches the county's records and shows what importing them would do: new homes, missing parcel IDs to
+        fill in, conflicts to check by hand, and homes on file that the county doesn't list. Nothing changes until the
+        board posts the form, which imports only the rows it left selected.
+        """
+        if not (self.has_add_permission(request) and self.has_change_permission(request)):
+            raise PermissionDenied
+        changelist_url = reverse("admin:community_property_changelist")
+
+        if request.method == "POST":
+            try:
+                rows = signing.loads(request.POST.get("rows", ""), salt=COUNTY_ROWS_SALT, max_age=COUNTY_ROWS_MAX_AGE)
+            except signing.BadSignature:
+                self.message_user(
+                    request,
+                    "That review expired, so here are the county records again. Nothing was imported.",
+                    messages.WARNING,
+                )
+                return redirect(request.path)
+            selected = {int(index) for index in request.POST.getlist("selected") if index.isdigit()}
+            with transaction.atomic():
+                created, filled = apply_import(plan_import(rows), selected)
+            self.message_user(
+                request,
+                f"Imported from Cobb County: created {created} properties and filled in {filled} parcel IDs.",
+                messages.SUCCESS,
+            )
+            return redirect(changelist_url)
+
+        try:
+            rows = county.county_rows()
+        except county.CountyDataError as exc:
+            self.message_user(request, f"{exc} Try again later.", messages.ERROR)
+            return redirect(changelist_url)
+        planned = plan_import(rows)
+        matched = {entry.existing.pk for entry in planned if entry.existing is not None}
+        return render(
+            request,
+            "admin/community/property/county_import.html",
+            {
+                **self.admin_site.each_context(request),
+                "title": "Check Cobb County records",
+                "opts": self.model._meta,
+                "county_count": len(rows),
+                "new_rows": [entry for entry in planned if entry.action == CREATE],
+                "fill_rows": [entry for entry in planned if entry.action == FILL_PARCEL],
+                "conflict_rows": [entry for entry in planned if entry.action == CONFLICT],
+                "on_file_count": sum(1 for entry in planned if entry.action == ON_FILE),
+                "not_in_county": Property.objects.exclude(pk__in=matched),
+                "signed_rows": signing.dumps(rows, salt=COUNTY_ROWS_SALT, compress=True),
+            },
+        )
 
     def guide_view(self, request):
         """Render docs/managing-residents.md, the single source of the board's guide, inside the admin site."""
