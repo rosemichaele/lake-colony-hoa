@@ -8,6 +8,9 @@ handy summary too.
 
 ## Before you start
 
+- **License.** The code is [MIT licensed](LICENSE). By contributing, you agree that your contribution is licensed
+  under the same terms. Don't add photos or other content you don't have the rights to share.
+
 - **Read [docs/architecture.md](docs/architecture.md)** for how the code fits together: the data model, who can see
   what, and the security layers.
 - **Open or find an issue first** for anything bigger than a small fix, so we can agree on the approach before you

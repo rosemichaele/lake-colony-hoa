@@ -56,6 +56,10 @@ Without `just`, you can run `DJANGO_DEBUG=1 python manage.py test` (with `$env:D
 
 Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow (branch names, tests, Conventional Commits, pull requests and the review site) and [docs/architecture.md](docs/architecture.md) for an overview of the code. Report security problems privately as described in [SECURITY.md](SECURITY.md).
 
+## License
+
+The source code is available under the [MIT License](LICENSE), copyright Lake Colony Community Inc. Photographs, images and HOA content are not covered; see the note at the end of the license.
+
 ## Deployment
 
 The site runs on one DigitalOcean server with gunicorn behind Caddy. Merging to `main` deploys to staging, then to production after a maintainer approves. See [docs/operations.md](docs/operations.md) for releasing, logs, restores and maintenance, and [docs/deployment.md](docs/deployment.md) to set up a server from scratch.
