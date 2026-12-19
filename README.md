@@ -75,4 +75,4 @@ Board members manage the site in Django admin. For properties, household codes, 
 | Documents | Upload a supported file (PDF, Word, Excel, PowerPoint, text or CSV), add a title and optional description, and select **Is published** to share it with residents. Clear **Is published** to withdraw access immediately. |
 | Topics and replies | Hide items to remove them from the portal, restore them if needed, or lock a topic to close replies. |
 
-The hero photograph is an illustration. The seeded neighborhood information is based on the [previous public homepage](https://www.lakecolonyhoa.com/). Accounts, files, discussions and calendar dates from the previous site were not imported.
+The homepage photo carousel uses photos from the previous site; they're listed in `HOMEPAGE_SLIDES` in `community/views.py`, with the image files in `community/static/community/carousel/`. The seeded neighborhood information is based on the [previous public homepage](https://www.lakecolonyhoa.com/). Accounts, files, discussions and calendar dates from the previous site were not imported.
