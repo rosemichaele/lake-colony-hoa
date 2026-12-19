@@ -166,8 +166,9 @@ cp /srv/lakecolony/app/deploy/lakecolony-staging.service /etc/systemd/system/
 systemctl daemon-reload && systemctl enable lakecolony-staging
 ```
 
-`deploy/Caddyfile` already serves `staging.lakecolonyhoa.com`; if the server's copy is older, update it (section
-8.2). The service starts on the first staging deploy. After that, create a staging admin:
+`deploy/Caddyfile` already serves `staging.lakecolonyhoa.com`; if the server's copy is older, update it
+([operations.md, section 3](operations.md#3-server-files-that-deploys-do-not-update)). The service starts on the first
+staging deploy. After that, create a staging admin:
 
 ```sh
 cd /srv/lakecolony-staging/app && sudo -u lakecolony-staging bash -c \

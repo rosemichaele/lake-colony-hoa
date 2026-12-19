@@ -79,7 +79,7 @@ passing.
 - **Preview your change.** For changes people will see, a maintainer can add the `deploy-review` label to deploy your
   branch to https://review.lakecolonyhoa.com/ (rebuilt from an empty database on every deploy; sign-in details are
   shared privately). Pull requests from forks never deploy.
-- The code owner in [.github/CODEOWNERS](.github/CODEOWNERS) reviews every pull request.
+- The code owner in [.github/CODEOWNERS](.github/CODEOWNERS) is asked to review every pull request.
 
 ## After merging
 

@@ -31,8 +31,13 @@ Runtime data all lives under `DJANGO_DATA_DIR` (`var/` locally):
 | Sign up | `/signup/` | Anyone with an active property's household code | `ResidentSignupForm` |
 | Resident portal | `/residents/...` | Signed-in, active accounts | `@login_required` (Django refuses inactive users) |
 | Document downloads | `/residents/documents/<pk>/download/` | Signed-in users, published documents only | `download_document` |
-| Admin file view | `/staff-document/<name>/` | Staff with `community.view_document` | `admin_document_file` |
+| Admin file view | `/staff-document/<name>/` | Any signed-in user with `community.view_document`, including unpublished documents (see below) | `admin_document_file` |
 | Admin | `/admin/` | Staff | Django admin permissions |
+
+`admin_document_file` is how admin links to uploaded files. It checks only the `community.view_document` permission,
+not `is_staff`, and lives outside `/admin/`. Normally only staff have that permission, but granting it to a
+non-staff account lets that account download every document, published or not, so treat it as a staff-level
+permission.
 
 Old URLs from the previous site (`index.html`, `calendar-of-events.html`, …) redirect to their new pages in
 `lakecolony/urls.py`.
@@ -93,7 +98,8 @@ Markdown, so that file is user-facing: edits to it appear in admin after the nex
 - Production refuses to start without a strong `DJANGO_SECRET_KEY`; HTTPS redirect, secure cookies and HSTS are on
   whenever `DJANGO_DEBUG` is unset.
 - `middleware.py` sets a strict Content-Security-Policy: scripts, styles, images and form targets from the site's own
-  origin only. Inline scripts are blocked; inline styles are allowed for Django admin.
+  origin only, with two exceptions: inline styles (`style-src 'unsafe-inline'`, needed by Django admin) and `data:`
+  images. Inline scripts are blocked.
 - gunicorn listens on localhost only, so the forwarded-proto and forwarded-for headers can be trusted.
 - Uploaded files and the database are readable only by the app's own user on the server.
 
