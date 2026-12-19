@@ -58,7 +58,7 @@ Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the workf
 
 ## License
 
-The source code is available under the [MIT License](LICENSE), copyright Lake Colony Community Inc. Photographs, images and HOA content are not covered; see the note at the end of the license.
+The source code is available under the [MIT License](LICENSE), copyright Lake Colony Community Inc. Photographs, images and HOA content are not covered; see [NOTICE](NOTICE).
 
 ## Deployment
 
