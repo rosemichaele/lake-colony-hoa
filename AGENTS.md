@@ -110,5 +110,5 @@ Allowed types: `feat`, `fix`, `docs`, `refactor`, `style`, `test`, `chore`, `per
 `properties`, `signup`, `discussions`, `documents`, `calendar`, `admin`, `deploy`, `ci`.
 
 - `prek` hooks enforce Ruff linting/formatting on `pre-commit` and Conventional Commits on `commit-msg`.
-- Keep pull requests to one topic. Pull requests are merged with a merge commit, so every commit on the branch lands on
+- Keep pull requests to one topic. Pull requests are usually merged with a merge commit, so every commit on the branch lands on
   `main`: each one should follow the convention and leave the tests passing.

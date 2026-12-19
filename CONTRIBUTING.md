@@ -72,7 +72,7 @@ docs(deployment): explain how to rotate the deploy key
 
 Types: `feat`, `fix`, `docs`, `refactor`, `style`, `test`, `chore`, `perf`, `ci`, `build`.
 
-Pull requests are merged with a merge commit, so each commit on your branch ends up on `main`. Keep them tidy and
+Pull requests are usually merged with a merge commit, so each commit on your branch ends up on `main`. Keep them tidy and
 passing.
 
 ## Open a pull request
@@ -82,7 +82,10 @@ passing.
 - **Preview your change.** For changes people will see, a maintainer can add the `deploy-review` label to deploy your
   branch to https://review.lakecolonyhoa.com/ (rebuilt from an empty database on every deploy; sign-in details are
   shared privately). Pull requests from forks never deploy.
-- The code owner in [.github/CODEOWNERS](.github/CODEOWNERS) is asked to review every pull request.
+- `main` is protected. A pull request can merge only when:
+  - the `check` CI job passes on a branch that is up to date with `main`;
+  - the code owner in [.github/CODEOWNERS](.github/CODEOWNERS) has approved it, after its latest push. Pushing new
+    commits dismisses earlier approvals.
 
 ## After merging
 
