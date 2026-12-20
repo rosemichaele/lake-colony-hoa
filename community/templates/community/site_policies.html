@@ -1,0 +1,64 @@
+{% extends "community/base.html" %}
+{% block title %}Privacy &amp; discussion guidelines | Lake Colony HOA{% endblock %}
+{% block main %}
+<article class="wrap section-spacing reading policy">
+  <h1>Privacy &amp; discussion guidelines</h1>
+  <p class="lede">How this website uses your information, and what the HOA asks of everyone who posts in the resident discussions. It's written in plain language and kept short on purpose.</p>
+
+  <h2 id="privacy">Your privacy</h2>
+
+  <h3>What we collect</h3>
+  <ul>
+    <li><strong>When you create an account:</strong> your name, email address, username, your Lake Colony address and whether you're an owner, tenant or household member. Your password is stored scrambled (hashed), so nobody, including the board, can read it.</li>
+    <li><strong>When you take part:</strong> the discussion topics and replies you post, and when you posted them.</li>
+    <li><strong>When you visit:</strong> like most websites, the server records each page request with your IP address and the time. We use this only to keep the site running and secure, for example to block repeated failed sign-in attempts.</li>
+  </ul>
+
+  <h3>Who can see it</h3>
+  <ul>
+    <li><strong>Other residents</strong> see your name next to your discussion posts. They don't see your email address, your street address or your role.</li>
+    <li><strong>The Board of Directors and the volunteers who run the site</strong> can see account details so they can confirm who lives in Lake Colony, manage accounts and moderate discussions.</li>
+    <li><strong>The public</strong> sees only the public pages: the homepage, calendar and photos. Discussions and HOA documents are for signed-in residents only.</li>
+  </ul>
+
+  <h3>What we don't do</h3>
+  <ul>
+    <li>We don't sell, rent or share your information with anyone outside the HOA, except where the law requires it.</li>
+    <li>We don't show ads or use tracking or analytics services. The only cookies keep you signed in, protect forms from misuse, and briefly carry on-screen notices from one page to the next.</li>
+    <li>We don't send marketing email.</li>
+  </ul>
+
+  <h3>How long we keep it</h3>
+  <p>We keep your account details until you ask us to delete them. When you move out of Lake Colony, the HOA deactivates your account so you can no longer sign in, but your name, email address and Lake Colony address stay on record with the board. Your past discussion posts stay on the site so conversations still make sense. The site keeps nightly backups for 30 days, and server logs are cleared automatically as they age.</p>
+
+  <h3>Your choices</h3>
+  <p>You can edit or delete your own posts yourself unless the discussion has been closed. A topic can't be deleted once other residents have replied to it. Deleting a post hides it from other residents, but the board can still see it and can restore it.</p>
+  <p>To correct your details, or to have your account or posts erased for good, <a href="{% url 'home' %}#contact">contact the Board</a>. If your account is erased, any posts you leave on the site are shown as "Former resident".</p>
+
+  <h2 id="discussion-guidelines">Discussion guidelines</h2>
+  <p>The discussions are a place for Lake Colony neighbors to share news, ask questions and talk about the community. To keep them useful and friendly:</p>
+  <ul>
+    <li><strong>Be civil.</strong> Disagree with ideas, not people. No insults, harassment, threats or hateful language.</li>
+    <li><strong>Don't post about individuals.</strong> Don't name or single out neighbors, board members, vendors or their homes to criticize them. Take a concern about a specific person or property to the Board privately.</li>
+    <li><strong>Respect privacy.</strong> Don't post other people's phone numbers, email addresses, photos or personal details without their permission.</li>
+    <li><strong>Stick to what you know.</strong> Share facts you can stand behind and say when something is your opinion. Don't spread rumors.</li>
+    <li><strong>No advertising or spam.</strong> Recommending a contractor you used is fine. Selling or promoting your own business isn't.</li>
+    <li><strong>Nothing illegal or inappropriate</strong> for a community site that families use.</li>
+    <li><strong>Keep your account to yourself.</strong> Your account is for you only. Don't share your password or post as someone else.</li>
+  </ul>
+
+  <h3>Moderation</h3>
+  <p>The Board may hide or remove posts, close discussions to new replies, and suspend or deactivate accounts that break these guidelines. We'll try to tell you why, but we don't have to give notice first. Disagreements about moderation can be raised with the Board.</p>
+
+  <h2 id="disclaimer">Disclaimer</h2>
+  <ul>
+    <li><strong>Posts are residents' own views.</strong> What residents write in the discussions is their own opinion. It is not a statement, decision or endorsement of the Board of Directors or Lake Colony Community Inc., and the HOA doesn't check posts for accuracy.</li>
+    <li><strong>Official business happens through the Board.</strong> A post in the discussions isn't a request, complaint or notice to the HOA. To reach the Board, <a href="{% url 'home' %}#contact">contact the Board directly</a>.</li>
+    <li><strong>Documents are copies for convenience.</strong> HOA documents on this site are provided for convenience. If a copy here differs from the official version held by the Board, the official version applies.</li>
+    <li><strong>No warranty.</strong> We work to keep the site accurate and available, but it's run by volunteers and provided as is, without any guarantee.</li>
+  </ul>
+
+  <h2 id="changes">Changes</h2>
+  <p>The Board may update this page from time to time. Significant changes will be announced on the site. Questions? <a href="{% url 'home' %}#contact">Contact the Board</a>.</p>
+</article>
+{% endblock %}

@@ -6,6 +6,7 @@
   <h1>Discussions</h1>
   <a class="button" href="{% url 'new_topic' %}">Start a topic</a>
 </div>
+<p class="form-note">Posts are residents' own views, not the Board's. Please follow the <a href="{% url 'site_policies' %}#discussion-guidelines">discussion guidelines</a>.</p>
 <ul class="stack">
   {% for topic in page_obj %}
     <li class="panel">

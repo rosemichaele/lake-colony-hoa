@@ -8,6 +8,7 @@
     <form class="form" method="post" novalidate>
       {% csrf_token %}
       {{ form.as_div }}
+      <p class="form-note">By creating an account, you agree to the <a href="{% url 'site_policies' %}#discussion-guidelines">discussion guidelines</a>. See how we use your information in our <a href="{% url 'site_policies' %}#privacy">privacy notice</a>.</p>
       <button type="submit" class="button">Create account</button>
     </form>
     <p>Already have an account? <a href="{% url 'login' %}">Sign in</a>. No code? <a href="{% url 'home' %}#contact">Contact the HOA</a>.</p>

@@ -114,6 +114,27 @@ Open the property, uncheck **Active** and save. It disappears from the street li
 working, and letters aren't printed for it. Existing accounts linked to it keep working; use Move out if they should
 lose access.
 
+### A resident asks about their data, or a post breaks the guidelines
+
+The site's **Privacy & guidelines** page (linked in the footer of every page and on the signup form) tells residents
+what the site collects, who can see it, and the rules for discussions. It promises them a few things the board
+handles by hand:
+
+- **Correcting details or closing an account.** Edit the user in **Users**, or untick **Active** to close the
+  account. Closing an account keeps their details and posts.
+- **Hiding a resident's posts.** Open **Community → Topics** or **Replies**, select the posts and choose **Hide
+  selected items from residents** from the **Action** menu. Hidden posts, including ones residents "delete"
+  themselves, are still stored and can be shown again.
+- **Erasing data for good.** If a resident asks for their data to be erased, delete their posts with **Delete
+  selected** in Topics or Replies, then delete their user in **Users**. Deleting a topic also deletes its replies.
+  Posts you keep are shown as "Former resident". Copies stay in the nightly backups until they're pruned after 30
+  days.
+- **Moderation.** To take down a post that breaks the guidelines, hide it the same way. To stop new replies on a
+  topic, open it and tick **Is locked**. To suspend someone, untick **Active** on their user.
+
+The page's wording lives in the site's code, so ask a developer to change it
+(`community/templates/community/site_policies.html`).
+
 ## Roles
 
 When residents sign up they choose **Owner**, **Tenant** or **Household member**. The role is for the board's

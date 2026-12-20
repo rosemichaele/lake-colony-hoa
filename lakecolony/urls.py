@@ -11,6 +11,7 @@ urlpatterns = [
     path("healthz/", views.healthz, name="healthz"),
     path("calendar/", views.community_calendar, name="calendar"),
     path("photos/", views.photos, name="photos"),
+    path("privacy-and-guidelines/", views.site_policies, name="site_policies"),
     path("index.html", RedirectView.as_view(pattern_name="home", permanent=True)),
     path("calendar-of-events.html", RedirectView.as_view(pattern_name="calendar", permanent=True)),
     path("photos.html", RedirectView.as_view(pattern_name="photos", permanent=True)),
