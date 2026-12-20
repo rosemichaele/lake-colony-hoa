@@ -121,10 +121,14 @@ what the site collects, who can see it, and the rules for discussions. It promis
 handles by hand:
 
 - **Correcting details or closing an account.** Edit the user in **Users**, or untick **Active** to close the
-  account. Their posts stay on the site.
-- **Removing a resident's posts.** Open **Community → Topics** or **Replies**, select the posts and choose **Hide
-  selected items from residents** from the **Action** menu. Deleting the user instead keeps their posts but shows
-  them as "Former resident".
+  account. Closing an account keeps their details and posts.
+- **Hiding a resident's posts.** Open **Community → Topics** or **Replies**, select the posts and choose **Hide
+  selected items from residents** from the **Action** menu. Hidden posts, including ones residents "delete"
+  themselves, are still stored and can be shown again.
+- **Erasing data for good.** If a resident asks for their data to be erased, delete their posts with **Delete
+  selected** in Topics or Replies, then delete their user in **Users**. Deleting a topic also deletes its replies.
+  Posts you keep are shown as "Former resident". Copies stay in the nightly backups until they're pruned after 30
+  days.
 - **Moderation.** To take down a post that breaks the guidelines, hide it the same way. To stop new replies on a
   topic, open it and tick **Is locked**. To suspend someone, untick **Active** on their user.
 
