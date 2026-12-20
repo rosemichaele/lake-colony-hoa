@@ -215,6 +215,13 @@ h3 { font-size: 1.45rem; letter-spacing: -.02em; }
 .topic-replies article + article { margin-top: .65rem; }
 .document { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .7rem 1rem; }
 .pagination { margin-top: 1.2rem; }
+.form-note { color: var(--muted); font-size: .875rem; margin-bottom: 1rem; }
+.form .form-note { margin-bottom: 0; }
+.policy h2 { margin-top: 2.5rem; margin-bottom: .75rem; }
+.policy h3 { margin-top: 1.5rem; margin-bottom: .5rem; }
+.policy ul { margin: 0; padding-left: 1.25rem; }
+.policy p + ul { margin-top: .6rem; }
+.policy li + li { margin-top: .5rem; }
 .auth-panel { max-width: 32rem; margin: auto; }
 .auth-panel h1 { font-size: clamp(2.25rem, 5vw, 3.45rem); }
 .auth-panel > p { margin-top: 1rem; }

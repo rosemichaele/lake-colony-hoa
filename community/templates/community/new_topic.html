@@ -4,6 +4,7 @@
 <div class="reading">
   <a class="text-link" href="{% url 'topics' %}">← Back to discussions</a>
   <h1>Start a topic</h1>
+  <p class="form-note">Other residents will see your name with your post. Please follow the <a href="{% url 'site_policies' %}#discussion-guidelines">discussion guidelines</a>.</p>
   <form class="form" method="post">
     {% csrf_token %}
     {{ form.as_div }}

@@ -124,6 +124,11 @@ def photos(request):
     )
 
 
+def site_policies(request):
+    """Render the public privacy, discussion guidelines and disclaimer page."""
+    return render(request, "community/site_policies.html")
+
+
 def community_calendar(request):
     """Render the public monthly event calendar for the requested or current month."""
     today = timezone.localdate()
