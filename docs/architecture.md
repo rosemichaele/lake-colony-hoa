@@ -27,7 +27,7 @@ Runtime data all lives under `DJANGO_DATA_DIR` (`var/` locally):
 
 | Area | URLs | Who | Enforced by |
 | --- | --- | --- | --- |
-| Public pages | `/`, `/calendar/`, `/photos/`, `/healthz/` | Anyone | Only published `Event`s are listed |
+| Public pages | `/`, `/calendar/`, `/photos/`, `/privacy-and-guidelines/`, `/healthz/` | Anyone | Only published `Event`s are listed |
 | Sign up | `/signup/` | Anyone with an active property's household code | `ResidentSignupForm` |
 | Resident portal | `/residents/...` | Signed-in, active accounts | `@login_required` (Django refuses inactive users) |
 | Document downloads | `/residents/documents/<pk>/download/` | Signed-in users, published documents only | `download_document` |
